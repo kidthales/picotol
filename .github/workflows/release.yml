@@ -77,7 +77,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ needs.tag-guard.outputs.sha }}
 

@@ -1234,8 +1234,13 @@ describe("GitHub Actions CI and Release Workflows", () => {
     );
     assert.match(
       releaseParsed.jobs.verify,
-      /^ {4}uses:\s*\$\/\.github\/workflows\/ci\.yml\s*$/m,
-      "release.yml verify job must delegate to ci.yml"
+      /^ {4}uses:\s*\.\/\.github\/workflows\/ci\.yml\s*$/m,
+      "release.yml verify job must delegate to ./.github/workflows/ci.yml"
+    );
+    assert.doesNotMatch(
+      releaseParsed.jobs.verify,
+      /uses:\s*\$\//,
+      "release.yml verify job must not use '$' prefix"
     );
     assert.match(
       releaseParsed.jobs["publish-npm"],
@@ -1325,7 +1330,8 @@ describe("GitHub Actions CI and Release Workflows", () => {
       "pages.yml verify job must not grant unauthorized write permissions"
     );
 
-    assert.match(pagesParsed.jobs.verify, /^ {4}uses:\s*\$\/\.github\/workflows\/ci\.yml\s*$/m, "pages.yml verify job must delegate to ci.yml");
+    assert.match(pagesParsed.jobs.verify, /^ {4}uses:\s*\.\/\.github\/workflows\/ci\.yml\s*$/m, "pages.yml verify job must delegate to ./.github/workflows/ci.yml");
+    assert.doesNotMatch(pagesParsed.jobs.verify, /uses:\s*\$\//, "pages.yml verify job must not use '$' prefix");
     assert.match(pagesParsed.jobs.build, /^ {4}needs:\s*\[verify\]\s*$/m, "pages.yml build job must depend on verify");
     assert.match(pagesParsed.jobs.deploy, /^ {4}needs:\s*\[build\]\s*$/m, "pages.yml deploy job must depend on build");
 
@@ -1690,7 +1696,7 @@ jobs:
           if [ "$TAG" != "$EXPECTED_TAG" ]; then exit 1; fi
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -1748,7 +1754,7 @@ jobs:
           if [ "$TAG" != "$EXPECTED_TAG" ]; then exit 1; fi
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -1805,7 +1811,7 @@ jobs:
           if [ "$TAG" != "$EXPECTED_TAG" ]; then exit 1; fi
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -2118,8 +2124,8 @@ jobs:
           )
           .replace("          ref: ${{ inputs.ref || '' }}\n", ""),
         "release.yml": baseReleaseYml.replace(
-          "    uses: $/.github/workflows/ci.yml\n    with:\n      ref: ${{ needs.tag-guard.outputs.sha }}\n",
-          "    uses: $/.github/workflows/ci.yml\n"
+          "    uses: ./.github/workflows/ci.yml\n    with:\n      ref: ${{ needs.tag-guard.outputs.sha }}\n",
+          "    uses: ./.github/workflows/ci.yml\n"
         ),
       },
       (tempRoot) => {
@@ -2226,18 +2232,19 @@ jobs:
       }
     );
 
-    // 6l. F-09/F-10/F-11/F-12: ./ self-repository regression and npm ci without --ignore-scripts in privileged release jobs
+    // 6l. F-09/F-10/F-11/F-12: $/ reusable-workflow regression and npm ci without --ignore-scripts in privileged release jobs
     withTempWorkflows(
       {
         "release.yml": baseReleaseYml
-          .replace("uses: $/.github/workflows/ci.yml", "uses: ./.github/workflows/ci.yml")
+          .replace("uses: ./.github/workflows/ci.yml", "uses: $/.github/workflows/ci.yml")
           .replaceAll("run: npm ci --ignore-scripts", "run: npm ci"),
       },
       (tempRoot) => {
         const errs = auditWorkflows(tempRoot);
         assert.ok(
-          errs.some((e) => e.includes("release.yml verify job must delegate verification via 'uses: $/.github/workflows/ci.yml'") && e.includes("self-repository")),
-          "Must reject ./.github/workflows/ci.yml with self-repository rule message"
+          errs.some((e) => e.includes("'$' prefix is invalid")) &&
+            errs.some((e) => e.includes("release.yml verify job must delegate verification via 'uses: ./.github/workflows/ci.yml'")),
+          "Must reject $/.github/workflows/ci.yml and require ./.github/workflows/ci.yml"
         );
         for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
           assert.ok(
@@ -2344,7 +2351,7 @@ ${workflowEnv}jobs:
           echo "sha=\${HEAD_COMMIT}" >> "$GITHUB_OUTPUT"
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     with:
       ref: \${{ needs.tag-guard.outputs.sha }}
     permissions:
@@ -2727,6 +2734,35 @@ ${publishNpmBlock}  publish-gpr:
     const liveZizmor = fs.readFileSync(zizmorPath, "utf8");
     const liveRelease = fs.readFileSync(path.join(ROOT, ".github", "workflows", "release.yml"), "utf8");
     assert.deepEqual(auditZizmorConfig(liveZizmor, liveRelease), []);
+
+    const zizmorDoc = YAML.parse(liveZizmor);
+    const selfRepoIgnore = zizmorDoc?.rules?.["self-repository"]?.ignore;
+    assert.deepEqual(selfRepoIgnore, ["pages.yml", "release.yml"]);
+    for (const wfFile of selfRepoIgnore) {
+      assert.equal(
+        fs.existsSync(path.join(ROOT, ".github", "workflows", wfFile)),
+        true,
+        `Expected ${wfFile} in .github/workflows/`
+      );
+    }
+
+    const missingSelfRepoErrs = auditZizmorConfig(
+      "rules:\n  use-trusted-publishing:\n    ignore:\n      - release.yml:179\n",
+      liveRelease
+    );
+    assert.ok(
+      missingSelfRepoErrs.some((e) => e.includes("rules.self-repository.ignore must equal")),
+      "Missing rules.self-repository.ignore must fail auditZizmorConfig"
+    );
+
+    const driftedSelfRepoErrs = auditZizmorConfig(
+      "rules:\n  use-trusted-publishing:\n    ignore:\n      - release.yml:179\n  self-repository:\n    ignore:\n      - .github/workflows/pages.yml\n      - release.yml\n",
+      liveRelease
+    );
+    assert.ok(
+      driftedSelfRepoErrs.some((e) => e.includes("rules.self-repository.ignore must equal")),
+      "Non-bare workflow path in rules.self-repository.ignore must fail auditZizmorConfig"
+    );
 
     // Negative line-drift regression checks via auditZizmorConfig and full Gate 0 auditWorkflows()
     const driftedErrs = auditZizmorConfig(liveZizmor, `\n${liveRelease}`);

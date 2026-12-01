@@ -856,7 +856,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -901,7 +901,7 @@ jobs:
           if [ "$TAG" != "$EXPECTED_TAG" ]; then exit 1; fi
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -934,7 +934,7 @@ jobs:
     assert.doesNotThrow(() => auditWorkflows(tempRoot));
   });
 
-  // 14. Canonical self-repository syntax ($/) acceptance and ./ rejection for reusable workflows and local actions
+  // 14. Canonical same-repository syntax (./) acceptance for reusable workflows and local actions
   withTempWorkflows({
     'release.yml': `
 name: Release
@@ -962,7 +962,7 @@ jobs:
         with:
           ref: \${{ github.event.release.tag_name || inputs.tag || github.ref }}
           persist-credentials: false
-      - uses: $/.github/actions/local-action
+      - uses: ./.github/actions/local-action
       - id: verify-tag
         env:
           RELEASE_TAG: \${{ github.event.release.tag_name || inputs.tag }}
@@ -980,7 +980,7 @@ jobs:
           echo "sha=\${HEAD_COMMIT}" >> "$GITHUB_OUTPUT"
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     with:
       ref: \${{ needs.tag-guard.outputs.sha }}
     permissions:
@@ -1082,7 +1082,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -1105,10 +1105,10 @@ jobs:
 `,
   }, (tempRoot) => {
     const errs = auditWorkflows(tempRoot);
-    assert.deepEqual(errs, [], `auditWorkflows must accept canonical $/ self-repository references, got: ${errs.join('; ')}`);
+    assert.deepEqual(errs, [], `auditWorkflows must accept canonical ./ same-repository references, got: ${errs.join('; ')}`);
   });
 
-  // 15. Negative test: verify job delegating to ./ or invalid workflow path is rejected (self-repository rule)
+  // 15. Negative test: verify job delegating to $/ or invalid workflow path is rejected
   withTempWorkflows({
     'release.yml': `
 name: Release
@@ -1128,7 +1128,7 @@ jobs:
           if [ "$TAG" != "$EXPECTED_TAG" ]; then exit 1; fi
   verify:
     needs: [tag-guard]
-    uses: ./.github/workflows/ci.yml
+    uses: $/.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -1157,7 +1157,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    uses: ./.github/workflows/ci.yml
+    uses: $/.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -1175,11 +1175,13 @@ jobs:
 `,
   }, (tempRoot) => {
     const errs = auditWorkflows(tempRoot);
-    assert.ok(errs.some((e) => e.includes("release.yml verify job must delegate verification via 'uses: $/.github/workflows/ci.yml'") && e.includes('self-repository')));
-    assert.ok(errs.some((e) => e.includes("pages.yml verify job must delegate verification via 'uses: $/.github/workflows/ci.yml'") && e.includes('self-repository')));
+    assert.ok(errs.some((e) => e.includes("release.yml job 'verify' uses invalid workflow target '$/.github/workflows/ci.yml'") && e.includes("'$' prefix is invalid")));
+    assert.ok(errs.some((e) => e.includes("pages.yml job 'verify' uses invalid workflow target '$/.github/workflows/ci.yml'") && e.includes("'$' prefix is invalid")));
+    assert.ok(errs.some((e) => e.includes("release.yml verify job must delegate verification via 'uses: ./.github/workflows/ci.yml'")));
+    assert.ok(errs.some((e) => e.includes("pages.yml verify job must delegate verification via 'uses: ./.github/workflows/ci.yml'")));
   });
 
-  // 16. Negative test: ./-prefixed and malformed $/ step action references are rejected
+  // 16. Negative test: $-prefixed and malformed ./ step action references are rejected
   withTempWorkflows({
     'ci.yml': `
 name: CI
@@ -1193,26 +1195,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/local-action
+      - uses: $/.github/actions/local-action
       - uses: $/
       - uses: $/../evil
       - uses: $invalid/action
-      - uses: $/.github/actions/foo@unpinned
-      - uses: $/.github/actions/.
-      - uses: $/.github/actions/foo/..
+      - uses: ./.github/actions/foo@unpinned
       - uses: ./.github/actions/.
+      - uses: ./.github/actions/foo/..
       - uses: ../.github/actions/foo
 `,
   }, (tempRoot) => {
     const errs = auditWorkflows(tempRoot);
-    assert.ok(errs.some((e) => e.includes("step action './.github/actions/local-action' is not a valid canonical local action path") && e.includes('self-repository')));
-    assert.ok(errs.some((e) => e.includes("step action '$/' is not a valid canonical local action path")));
-    assert.ok(errs.some((e) => e.includes("step action '$/../evil' is not a valid canonical local action path")));
-    assert.ok(errs.some((e) => e.includes("step action '$invalid/action' is not a valid canonical local action path")));
-    assert.ok(errs.some((e) => e.includes("step action '$/.github/actions/foo@unpinned' is not a valid canonical local action path")));
-    assert.ok(errs.some((e) => e.includes("step action '$/.github/actions/.' is not a valid canonical local action path")));
-    assert.ok(errs.some((e) => e.includes("step action '$/.github/actions/foo/..' is not a valid canonical local action path")));
+    assert.ok(errs.some((e) => e.includes("step action '$/.github/actions/local-action' is not a valid canonical local action path") && e.includes("'$' prefix is invalid")));
+    assert.ok(errs.some((e) => e.includes("step action '$/' is not a valid canonical local action path") && e.includes("'$' prefix is invalid")));
+    assert.ok(errs.some((e) => e.includes("step action '$/../evil' is not a valid canonical local action path") && e.includes("'$' prefix is invalid")));
+    assert.ok(errs.some((e) => e.includes("step action '$invalid/action' is not a valid canonical local action path") && e.includes("'$' prefix is invalid")));
+    assert.ok(errs.some((e) => e.includes("step action './.github/actions/foo@unpinned' is not a valid canonical local action path")));
     assert.ok(errs.some((e) => e.includes("step action './.github/actions/.' is not a valid canonical local action path")));
+    assert.ok(errs.some((e) => e.includes("step action './.github/actions/foo/..' is not a valid canonical local action path")));
     assert.ok(errs.some((e) => e.includes("step action '../.github/actions/foo' is not a valid canonical local action path")));
   });
 
@@ -1239,7 +1239,7 @@ jobs:
           if [ "$TAG" != "$EXPECTED_TAG" ]; then exit 1; fi
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -1360,7 +1360,7 @@ concurrency:
   cancel-in-progress: \${{ github.workflow == 'CI' }}
 jobs:
   call-verify:
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
 `
@@ -1439,7 +1439,7 @@ jobs:
           if [ "$TAG" != "$EXPECTED_TAG" ]; then exit 1; fi
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -1498,7 +1498,7 @@ jobs:
           if [ "$TAG" != "$EXPECTED_TAG" ]; then exit 1; fi
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -1555,7 +1555,7 @@ jobs:
           if [ "$TAG" != "$EXPECTED_TAG" ]; then exit 1; fi
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -1615,7 +1615,7 @@ jobs:
           if [ "$TAG" != "$EXPECTED_TAG" ]; then exit 1; fi
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
