@@ -3002,8 +3002,12 @@ describe("Checksum Manifest and Distribution Verification", () => {
       "README.md must document canonical data-placement attribute for gauge pins"
     );
     assert.ok(
-      readme.includes(".top") && readme.includes(".bottom"),
-      "README.md must note .top and .bottom as compatibility classes"
+      readme.includes(".pt-bottom"),
+      "README.md must document canonical .pt-bottom placement modifier"
+    );
+    assert.ok(
+      !/(?<![\w-])\.(?:top|bottom)(?![\w-])/.test(readme),
+      "README.md must not reference removed .top or .bottom compatibility classes"
     );
     assert.ok(
       readme.includes(".pt-meter-range") && readme.includes(".pt-meter-mark"),

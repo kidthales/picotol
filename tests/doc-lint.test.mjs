@@ -616,6 +616,30 @@ test('reverse doc-lint: REVERSE_DOC_ALLOWLIST entries are stale if documented in
   );
 });
 
+test('reverse doc-lint: every REVERSE_DOC_ALLOWLIST entry exists in dist/picotol.css (Issue #293)', () => {
+  const distCss = fs.readFileSync(path.join(ROOT, 'dist/picotol.css'), 'utf8');
+  const cssClasses = extractCssClassesFromSource(distCss);
+
+  assert.ok(
+    REVERSE_DOC_ALLOWLIST.size > 0,
+    'REVERSE_DOC_ALLOWLIST must be non-empty for existence check to be non-vacuous'
+  );
+
+  const missingEntries = [];
+  for (const item of REVERSE_DOC_ALLOWLIST) {
+    const className = item.startsWith('.') ? item.slice(1) : item;
+    if (!cssClasses.has(className) || !tokenExistsInCss(item, distCss)) {
+      missingEntries.push(item);
+    }
+  }
+
+  assert.deepEqual(
+    missingEntries,
+    [],
+    `Dead entries in REVERSE_DOC_ALLOWLIST do not exist in dist/picotol.css:\n  • ${missingEntries.join('\n  • ')}`
+  );
+});
+
 test('doc-lint: reject nested or corrupted code fence openers within markdown code blocks (Issue #227)', () => {
   const corruptedMd = [
     '```',
