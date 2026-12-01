@@ -1,6 +1,6 @@
 {
   "name": "@kidthales/picotol",
-  "version": "1.0.0-alpha.1",
+  "version": "1.0.0-beta.1",
   "description": "Pure-CSS, ultra-minified semantic HTML framework inspired by Pico CSS with colorblind-safe design tokens and WCAG-compliant primitives.",
   "license": "MIT",
   "author": "kidthales",
@@ -46,27 +46,35 @@
   ],
   "exports": {
     ".": {
+      "style": "./dist/picotol.min.css",
       "default": "./dist/picotol.min.css"
     },
     "./css": {
+      "style": "./dist/picotol.css",
       "default": "./dist/picotol.css"
     },
     "./core": {
+      "style": "./dist/picotol.core.min.css",
       "default": "./dist/picotol.core.min.css"
     },
     "./core/css": {
+      "style": "./dist/picotol.core.css",
       "default": "./dist/picotol.core.css"
     },
     "./layer": {
+      "style": "./dist/picotol.layer.min.css",
       "default": "./dist/picotol.layer.min.css"
     },
     "./layer/css": {
+      "style": "./dist/picotol.layer.css",
       "default": "./dist/picotol.layer.css"
     },
     "./tokens": {
+      "style": "./src/tokens.css",
       "default": "./src/tokens.css"
     },
     "./palettes": {
+      "style": "./src/palettes.css",
       "default": "./src/palettes.css"
     },
     "./palette-data": {
@@ -76,6 +84,10 @@
     "./sri": {
       "types": "./types/sri.d.ts",
       "default": "./dist/sri.json"
+    },
+    "./manifest": {
+      "types": "./types/manifest.d.ts",
+      "default": "./dist/manifest.json"
     },
     "./package.json": "./package.json"
   },

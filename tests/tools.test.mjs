@@ -2598,7 +2598,7 @@ test('tools/build.mjs & tools/package-assets.mjs: pure resolveOutDir & mtime val
     assert.ok(zipBuf.length <= 100 * 1024, `Asset bundle size ${zipBuf.length} B exceeds 100 KB budget`);
 
     const freshZipEntries = parsePkZipEntries(zipBuf);
-    assert.equal(freshZipEntries.length, 14, 'Zip bundle must contain exactly 14 entries');
+    assert.equal(freshZipEntries.length, 15, 'Zip bundle must contain exactly 15 entries');
     const foundFiles = freshZipEntries.map((e) => e.name);
 
     for (const expected of [
@@ -2612,6 +2612,7 @@ test('tools/build.mjs & tools/package-assets.mjs: pure resolveOutDir & mtime val
       'tokens/palettes.css',
       'tokens/tol-qualitative.json',
       'sri.json',
+      'manifest.json',
       'index.html',
       'demo.js',
       'LICENSE',
