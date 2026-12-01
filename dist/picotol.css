@@ -1218,22 +1218,22 @@
     --pt-progress-height: .375rem;
   }
 
-  :where(.pt-progress-ok, .pt-meter.pt-progress-ok > :where(progress, .pt-progress, [role="progressbar"]):not([data-status]), progress[data-status="ok"], .pt-progress[data-status="ok"], [role="progressbar"][data-status="ok"], .pt-meter[data-status="ok"], .pt-meter[data-status="ok"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status])) {
+  :where(.pt-progress-ok, .pt-meter.pt-progress-ok > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical), progress[data-status="ok"], .pt-progress[data-status="ok"], [role="progressbar"][data-status="ok"], .pt-meter[data-status="ok"], .pt-meter[data-status="ok"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical)) {
     --pt-progress-fill: var(--pt-status-ok-fg);
     --pt-marker-color: var(--pt-status-ok-fg);
   }
 
-  :where(.pt-progress-info, .pt-meter.pt-progress-info > :where(progress, .pt-progress, [role="progressbar"]):not([data-status]), progress[data-status="info"], .pt-progress[data-status="info"], [role="progressbar"][data-status="info"], .pt-meter[data-status="info"], .pt-meter[data-status="info"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status])) {
+  :where(.pt-progress-info, .pt-meter.pt-progress-info > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical), progress[data-status="info"], .pt-progress[data-status="info"], [role="progressbar"][data-status="info"], .pt-meter[data-status="info"], .pt-meter[data-status="info"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical)) {
     --pt-progress-fill: var(--pt-status-info-fg);
     --pt-marker-color: var(--pt-status-info-fg);
   }
 
-  :where(.pt-progress-warning, .pt-meter.pt-progress-warning > :where(progress, .pt-progress, [role="progressbar"]):not([data-status]), progress[data-status="warning"], .pt-progress[data-status="warning"], [role="progressbar"][data-status="warning"], .pt-meter[data-status="warning"], .pt-meter[data-status="warning"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status])) {
+  :where(.pt-progress-warning, .pt-meter.pt-progress-warning > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical), progress[data-status="warning"], .pt-progress[data-status="warning"], [role="progressbar"][data-status="warning"], .pt-meter[data-status="warning"], .pt-meter[data-status="warning"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical)) {
     --pt-progress-fill: var(--pt-status-warning-fg);
     --pt-marker-color: var(--pt-status-warning-fg);
   }
 
-  :where(.pt-progress-critical, .pt-meter.pt-progress-critical > :where(progress, .pt-progress, [role="progressbar"]):not([data-status]), progress[data-status="critical"], .pt-progress[data-status="critical"], [role="progressbar"][data-status="critical"], .pt-meter[data-status="critical"], .pt-meter[data-status="critical"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status])) {
+  :where(.pt-progress-critical, .pt-meter.pt-progress-critical > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical), progress[data-status="critical"], .pt-progress[data-status="critical"], [role="progressbar"][data-status="critical"], .pt-meter[data-status="critical"], .pt-meter[data-status="critical"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical)) {
     --pt-progress-fill: var(--pt-status-critical-fg);
     --pt-marker-color: var(--pt-status-critical-fg);
   }

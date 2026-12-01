@@ -140,7 +140,11 @@ export function lintDeprecatedSelectors(content, filename = 'snippet.css') {
   const normFilename = filename.replaceAll('\\', '/');
   if (!normFilename.startsWith('src/') && !normFilename.startsWith('dist/')) return errors;
 
-  const stripped = scanCssCommentsAndLiterals(content, { replaceStrings: false, preserveCommentNewlines: true });
+  const stripped = scanCssCommentsAndLiterals(content, {
+    replaceStrings: true,
+    preserveAttrStrings: true,
+    preserveCommentNewlines: true,
+  });
   const deprecatedSelectorTokenRe =
     /(?:\.(?:pt-)?status-dot\b|\.pt-(?:progress|callout|dot)--(?:success|danger)(?![\w-])|\.pt-(?:progress|callout)-(?:success|danger)(?![\w-])|\.pt-pulse(?![\w-])|(?<!\\)\.(?:success|danger|pulse)(?![\w-])|\[\s*data-status\s*(?:[~|^$*]?=)\s*(?:["'](?:success|danger|backlog|no-status|valid|invalid)["']|(?:success|danger|backlog|no-status|valid|invalid)(?![\w-]))(?:\s+[isIS])?\s*\])/;
 
@@ -338,23 +342,29 @@ export function parseVarCalls(css) {
   return calls;
 }
 
-function scanCssCommentsAndLiterals(css, { replaceStrings = false, preserveCommentNewlines = false } = {}) {
+function scanCssCommentsAndLiterals(
+  css,
+  { replaceStrings = false, preserveAttrStrings = false, preserveCommentNewlines = false } = {}
+) {
   // Single-pass CSS lexer that strips /* ... */ comments while tracking quoted strings
   // ("...", '...') and unquoted url(...) tokens in one unified state machine so quotes
   // inside unquoted url(...) can never mispair with string quotes outside url(...).
   let out = '';
   let quote = null;
+  let replaceCurrentString = false;
   let inUnquotedUrl = false;
+  let bracketDepth = 0;
   for (let i = 0; i < css.length; i++) {
     const ch = css[i];
     if (quote) {
       if (ch === '\\' && i + 1 < css.length) {
-        if (!replaceStrings) out += ch + css[i + 1];
+        if (!replaceCurrentString) out += ch + css[i + 1];
         i++;
       } else if (ch === quote) {
-        if (!replaceStrings) out += ch;
+        if (!replaceCurrentString) out += ch;
         quote = null;
-      } else if (!replaceStrings) {
+        replaceCurrentString = false;
+      } else if (!replaceCurrentString) {
         out += ch;
       }
       continue;
@@ -371,9 +381,20 @@ function scanCssCommentsAndLiterals(css, { replaceStrings = false, preserveComme
       }
       continue;
     }
+    if (ch === '[') {
+      bracketDepth++;
+      out += ch;
+      continue;
+    }
+    if (ch === ']') {
+      bracketDepth = Math.max(0, bracketDepth - 1);
+      out += ch;
+      continue;
+    }
     if (ch === '"' || ch === "'") {
       quote = ch;
-      out += replaceStrings ? '""' : ch;
+      replaceCurrentString = replaceStrings && !(preserveAttrStrings && bracketDepth > 0);
+      out += replaceCurrentString ? '""' : ch;
       continue;
     }
     if (ch === '/' && css[i + 1] === '*') {

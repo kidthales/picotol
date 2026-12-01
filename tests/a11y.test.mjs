@@ -551,8 +551,9 @@ describe("Component Semantics and Non-Text Affordances", () => {
       ':where(.pt-dot):is([data-status="idle"], [data-status="neutral"])',
     ]);
     for (const s of canonicalStatuses) {
+      const innerStatusGuard = ":not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical)";
       expectedStatusSelectors.add(
-        `:where(.pt-progress-${s}, .pt-meter.pt-progress-${s} > :where(progress, .pt-progress, [role="progressbar"]):not([data-status]), progress[data-status="${s}"], .pt-progress[data-status="${s}"], [role="progressbar"][data-status="${s}"], .pt-meter[data-status="${s}"], .pt-meter[data-status="${s}"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status]))`
+        `:where(.pt-progress-${s}, .pt-meter.pt-progress-${s} > :where(progress, .pt-progress, [role="progressbar"])${innerStatusGuard}, progress[data-status="${s}"], .pt-progress[data-status="${s}"], [role="progressbar"][data-status="${s}"], .pt-meter[data-status="${s}"], .pt-meter[data-status="${s}"] > :where(progress, .pt-progress, [role="progressbar"])${innerStatusGuard})`
       );
       expectedStatusSelectors.add(`:where(.pt-meter-range):is(.pt-${s}, [data-status="${s}"])`);
       expectedStatusSelectors.add(

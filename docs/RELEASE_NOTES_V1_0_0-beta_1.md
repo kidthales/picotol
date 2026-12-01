@@ -54,10 +54,10 @@ npm install @kidthales/picotol@1.0.0-beta.1
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-beta.1/dist/picotol.core.min.css" integrity="sha384-XHMmZUCDaf/JkhLTYCPa6VR3tdlG77uhZHqThXg+08qihKHaN+V91CC2ylf9gVL5" crossorigin="anonymous">
 
 <!-- Full bundle -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-beta.1/dist/picotol.min.css" integrity="sha384-FY3/vmoGUk/qU2cZY+5uQqS/nCcup16S+H20nm13q8BigjjWZCdlFHSBmI+oZtpa" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-beta.1/dist/picotol.min.css" integrity="sha384-h9QtwZBGjyxfKirsXUowqpN4Q+PJu0HtFPJYhn7Eaxz/UkcZ7ryu6QbAPJCnkvNQ" crossorigin="anonymous">
 
 <!-- Layered bundle -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-beta.1/dist/picotol.layer.min.css" integrity="sha384-FY3/vmoGUk/qU2cZY+5uQqS/nCcup16S+H20nm13q8BigjjWZCdlFHSBmI+oZtpa" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-beta.1/dist/picotol.layer.min.css" integrity="sha384-h9QtwZBGjyxfKirsXUowqpN4Q+PJu0HtFPJYhn7Eaxz/UkcZ7ryu6QbAPJCnkvNQ" crossorigin="anonymous">
 ```
 
 ### Standalone Offline Bundle & Checksums

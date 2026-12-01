@@ -20,7 +20,7 @@ export interface ArtifactRecord {
 export interface ArtifactManifest {
   name: string;
   version: string;
-  artifacts: Record<PicotolArtifactName, ArtifactRecord> & Record<string, ArtifactRecord>;
+  artifacts: Record<PicotolArtifactName, ArtifactRecord>;
 }
 
 declare const manifest: ArtifactManifest;

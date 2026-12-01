@@ -410,6 +410,20 @@ test('tools/lint.mjs: fixture tests for lintCssSnippet and runLint', () => {
     ['[dist/picotol.min.css] Deprecated v0.5/v0.6 selector is forbidden: ".pt-progress-success,.other"']
   );
 
+  // Quoted attribute selectors in unminified dist remain fail-closed while string/url literals do not false-positive
+  const unminifiedDistAttrBadCss = `.pt-badge[data-status="danger"] { color: #4477AA; }`;
+  assert.equal(
+    lintDeprecatedSelectors(unminifiedDistAttrBadCss, 'dist/picotol.css').length,
+    1,
+    'Unminified dist [data-status="danger"] must still be rejected'
+  );
+  const distLiteralSafeCss = `.pt-card::after{content:".danger";background:url("data:image/svg+xml,.success"),url(data:image/svg+xml,.pulse)}`;
+  assert.deepEqual(
+    lintDeprecatedSelectors(distLiteralSafeCss, 'dist/picotol.min.css'),
+    [],
+    'String and url() literals in dist CSS must not false-positive as deprecated selectors'
+  );
+
   for (const deprecatedSel of [
     '.status-dot { color: #4477AA; }',
     '.pt-status-dot-critical { color: #4477AA; }',

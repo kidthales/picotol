@@ -91,10 +91,12 @@ const wrongNum: number = paletteData.schemes;
 const wrongPackage: number = sri.package;
 const wrongManifestName: number = artifactManifest.name;
 const wrongSha: number = artifactManifest.artifacts['picotol.min.css'].sha256;
+const unknownArtifact = artifactManifest.artifacts['typo.css'];
 void wrongNum;
 void wrongPackage;
 void wrongManifestName;
 void wrongSha;
+void unknownArtifact;
 `,
       "utf8"
     );
@@ -123,6 +125,7 @@ void wrongSha;
     const result = runTsc(["-p", tempConfig, "--noEmit"]);
     assert.notEqual(result.status, 0, "Invalid type assignments must fail compilation");
     assert.match(result.stdout, /error TS2322:/, "Expected TS2322 Type mismatch error");
+    assert.match(result.stdout, /error TS7053:.*typo\.css/, "Expected TS7053 error rejecting unknown manifest artifact key");
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }

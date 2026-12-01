@@ -1033,72 +1033,134 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
     // All progress base and status rules are :where()-wrapped (specificity 0,0,0), so among
     // rules matching an element, the last matching rule in source order wins; custom properties
     // declared directly on an element beat values inherited from a parent.
-    function unwrapOuterWhere(sel) {
-      if (!sel.startsWith(":where(") || !sel.endsWith(")")) return null;
+    // Grammar is strictly constrained (type, class, [role], [data-status], >, :where(), :not());
+    // any unrecognized selector token throws instead of silently returning a false match.
+    function findMatchingParen(str, openIdx) {
       let depth = 0;
-      for (let i = ":where".length; i < sel.length; i++) {
-        if (sel[i] === "(") depth++;
-        else if (sel[i] === ")") {
+      for (let i = openIdx; i < str.length; i++) {
+        if (str[i] === "(") depth++;
+        else if (str[i] === ")") {
           depth--;
-          if (depth === 0) return i === sel.length - 1 ? sel.slice(":where(".length, -1) : null;
+          if (depth === 0) return i;
         }
       }
-      return null;
+      throw new Error(`Unbalanced parentheses in selector: ${str}`);
+    }
+
+    function splitTopLevelChildCombinator(sel) {
+      const parts = [];
+      let parenDepth = 0;
+      let bracketDepth = 0;
+      let start = 0;
+      for (let i = 0; i < sel.length; i++) {
+        const ch = sel[i];
+        if (ch === "(") parenDepth++;
+        else if (ch === ")") parenDepth--;
+        else if (ch === "[") bracketDepth++;
+        else if (ch === "]") bracketDepth--;
+        else if (ch === ">" && parenDepth === 0 && bracketDepth === 0) {
+          parts.push(sel.slice(start, i).trim());
+          start = i + 1;
+        }
+      }
+      parts.push(sel.slice(start).trim());
+      return parts;
     }
 
     function matchesSimpleSelector(sel, el) {
       const s = sel.trim();
-      const outerWhere = unwrapOuterWhere(s);
-      if (outerWhere !== null) {
-        return splitSelectors(outerWhere).some((part) => matchesSimpleSelector(part, el));
+      if (!s) throw new Error("Empty selector in cascade evaluator");
+
+      const childParts = splitTopLevelChildCombinator(s);
+      if (childParts.length > 1) {
+        if (childParts.length !== 2) {
+          throw new Error(`Unsupported multi-level child combinator in selector: ${s}`);
+        }
+        return (
+          Boolean(el.parent) &&
+          matchesSimpleSelector(childParts[0], el.parent) &&
+          matchesSimpleSelector(childParts[1], el)
+        );
       }
-      if (s.includes(">")) {
-        const [parentSel, childSel] = s.split(">").map((p) => p.trim());
-        return Boolean(el.parent) && matchesSimpleSelector(parentSel, el.parent) && matchesSimpleSelector(childSel, el);
+
+      // Strictly tokenize compound selector; throw on any unsupported token or combinator.
+      let idx = 0;
+      let matched = true;
+      while (idx < s.length) {
+        if (s.startsWith(":where(", idx)) {
+          const closeIdx = findMatchingParen(s, idx + ":where".length);
+          const inner = s.slice(idx + ":where(".length, closeIdx);
+          if (!splitSelectors(inner).some((part) => matchesSimpleSelector(part, el))) {
+            matched = false;
+          }
+          idx = closeIdx + 1;
+          continue;
+        }
+        if (s.startsWith(":not(", idx)) {
+          const closeIdx = findMatchingParen(s, idx + ":not".length);
+          const inner = s.slice(idx + ":not(".length, closeIdx);
+          if (splitSelectors(inner).some((part) => matchesSimpleSelector(part, el))) {
+            matched = false;
+          }
+          idx = closeIdx + 1;
+          continue;
+        }
+        if (s[idx] === "[") {
+          const rest = s.slice(idx);
+          const attrMatch = rest.match(/^\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]/);
+          if (!attrMatch) {
+            throw new Error(`Unsupported attribute selector token at "${rest}" in: ${s}`);
+          }
+          const [, attr, val] = attrMatch;
+          if (attr === "role") {
+            if (val === undefined ? el.role === undefined : el.role !== val) matched = false;
+          } else if (attr === "data-status") {
+            if (val === undefined ? el.dataStatus === undefined : el.dataStatus !== val) matched = false;
+          } else {
+            throw new Error(`Unsupported attribute selector "[${attr}]" in: ${s}`);
+          }
+          idx += attrMatch[0].length;
+          continue;
+        }
+        if (s[idx] === ".") {
+          const clsMatch = s.slice(idx).match(/^\.([a-zA-Z0-9_-]+)/);
+          if (!clsMatch) {
+            throw new Error(`Unsupported class selector token at "${s.slice(idx)}" in: ${s}`);
+          }
+          if (!el.classes.has(clsMatch[1])) matched = false;
+          idx += clsMatch[0].length;
+          continue;
+        }
+        if (idx === 0) {
+          const tagMatch = s.match(/^[a-zA-Z][a-zA-Z0-9-]*/);
+          if (tagMatch) {
+            if (el.tag !== tagMatch[0]) matched = false;
+            idx += tagMatch[0].length;
+            continue;
+          }
+        }
+        throw new Error(`Unsupported selector token at "${s.slice(idx)}" in: ${s}`);
       }
-      // Handle trailing :not([data-status])
-      let rest = s;
-      if (rest.endsWith(":not([data-status])")) {
-        if (el.dataStatus !== undefined) return false;
-        rest = rest.slice(0, -":not([data-status])".length).trim();
-      }
-      const nestedWhere = unwrapOuterWhere(rest);
-      if (nestedWhere !== null) {
-        return splitSelectors(nestedWhere).some((part) => matchesSimpleSelector(part, el));
-      }
-      // Match tag, classes, [role="..."], [data-status="..."]
-      const attrMatches = [...rest.matchAll(/\[([^=\]]+)="([^"]+)"\]/g)];
-      for (const [, attr, val] of attrMatches) {
-        if (attr === "role" && el.role !== val) return false;
-        if (attr === "data-status" && el.dataStatus !== val) return false;
-      }
-      const withoutAttrs = rest.replace(/\[[^\]]+\]/g, "");
-      const classMatches = [...withoutAttrs.matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]);
-      for (const cls of classMatches) {
-        if (!el.classes.has(cls)) return false;
-      }
-      const tag = withoutAttrs.replace(/\.[a-zA-Z0-9_-]+/g, "").trim();
-      if (tag && el.tag !== tag) return false;
-      return true;
+      return matched;
     }
 
-    function resolveCustomProp(el, propName) {
+    function resolveCustomProp(rules, el, propName) {
       let ownValue;
-      for (const rule of parsed.rules) {
+      for (const rule of rules) {
         if (!Object.hasOwn(rule.declarations, propName)) continue;
         if (splitSelectors(rule.selector).some((sel) => matchesSimpleSelector(sel, el))) {
           ownValue = rule.declarations[propName];
         }
       }
       if (ownValue !== undefined) return ownValue;
-      return el.parent ? resolveCustomProp(el.parent, propName) : undefined;
+      return el.parent ? resolveCustomProp(rules, el.parent, propName) : undefined;
     }
 
     // Baseline container pattern without status resolves to --pt-primary
     const baseMeter = { tag: "div", classes: new Set(["pt-meter"]), parent: null };
     const baseTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", parent: baseMeter };
     const baseFill = { tag: "div", classes: new Set(["pt-progress-fill", "pt-meter-fill"]), parent: baseTrack };
-    assert.equal(resolveCustomProp(baseFill, "--pt-progress-fill"), "var(--pt-primary)");
+    assert.equal(resolveCustomProp(parsed.rules, baseFill, "--pt-progress-fill"), "var(--pt-primary)");
 
     // Container pattern with .pt-meter[data-status] and .pt-meter.pt-progress-* recolors inner track & fill
     for (const status of statuses) {
@@ -1106,12 +1168,12 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       const attrTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", parent: attrMeter };
       const attrFill = { tag: "div", classes: new Set(["pt-progress-fill", "pt-meter-fill"]), parent: attrTrack };
       assert.equal(
-        resolveCustomProp(attrFill, "--pt-progress-fill"),
+        resolveCustomProp(parsed.rules, attrFill, "--pt-progress-fill"),
         `var(--pt-status-${status}-fg)`,
         `.pt-meter[data-status="${status}"] must recolor inner .pt-progress-fill`
       );
       assert.equal(
-        resolveCustomProp(attrTrack, "--pt-marker-color"),
+        resolveCustomProp(parsed.rules, attrTrack, "--pt-marker-color"),
         `var(--pt-status-${status}-fg)`,
         `.pt-meter[data-status="${status}"] must propagate --pt-marker-color to inner .pt-progress`
       );
@@ -1120,20 +1182,65 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       const clsTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", parent: clsMeter };
       const clsFill = { tag: "div", classes: new Set(["pt-progress-fill", "pt-meter-fill"]), parent: clsTrack };
       assert.equal(
-        resolveCustomProp(clsFill, "--pt-progress-fill"),
+        resolveCustomProp(parsed.rules, clsFill, "--pt-progress-fill"),
         `var(--pt-status-${status}-fg)`,
         `.pt-meter.pt-progress-${status} must recolor inner .pt-progress-fill`
       );
     }
 
-    // Explicit inner data-status overrides parent .pt-meter[data-status] regardless of rule order
-    const critMeter = { tag: "div", classes: new Set(["pt-meter"]), dataStatus: "critical", parent: null };
-    const okInnerTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", dataStatus: "ok", parent: critMeter };
-    const okInnerFill = { tag: "div", classes: new Set(["pt-progress-fill"]), parent: okInnerTrack };
+    // Explicit inner data-status OR .pt-progress-* modifier class overrides parent .pt-meter status regardless of rule order
+    const critAttrMeter = { tag: "div", classes: new Set(["pt-meter"]), dataStatus: "critical", parent: null };
+    const okAttrInnerTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", dataStatus: "ok", parent: critAttrMeter };
+    const okAttrInnerFill = { tag: "div", classes: new Set(["pt-progress-fill"]), parent: okAttrInnerTrack };
     assert.equal(
-      resolveCustomProp(okInnerFill, "--pt-progress-fill"),
+      resolveCustomProp(parsed.rules, okAttrInnerFill, "--pt-progress-fill"),
       "var(--pt-status-ok-fg)",
       'Explicit inner .pt-progress[data-status="ok"] must override parent .pt-meter[data-status="critical"]'
+    );
+
+    const okClsInnerTrack = { tag: "div", classes: new Set(["pt-progress", "pt-progress-ok"]), role: "progressbar", parent: critAttrMeter };
+    const okClsInnerFill = { tag: "div", classes: new Set(["pt-progress-fill"]), parent: okClsInnerTrack };
+    assert.equal(
+      resolveCustomProp(parsed.rules, okClsInnerFill, "--pt-progress-fill"),
+      "var(--pt-status-ok-fg)",
+      'Explicit inner .pt-progress.pt-progress-ok must override parent .pt-meter[data-status="critical"]'
+    );
+
+    const critClsMeter = { tag: "div", classes: new Set(["pt-meter", "pt-progress-critical"]), parent: null };
+    const okClsUnderClsTrack = { tag: "div", classes: new Set(["pt-progress", "pt-progress-ok"]), role: "progressbar", parent: critClsMeter };
+    const okClsUnderClsFill = { tag: "div", classes: new Set(["pt-progress-fill"]), parent: okClsUnderClsTrack };
+    assert.equal(
+      resolveCustomProp(parsed.rules, okClsUnderClsFill, "--pt-progress-fill"),
+      "var(--pt-status-ok-fg)",
+      "Explicit inner .pt-progress.pt-progress-ok must override parent .pt-meter.pt-progress-critical"
+    );
+
+    // Negative controls for the strict cascade evaluator:
+    // (a) Unsupported selector tokens throw rather than silently matching.
+    assert.throws(() => matchesSimpleSelector(".pt-progress:hover", baseTrack), /Unsupported selector token/);
+    assert.throws(() => matchesSimpleSelector('.pt-progress[data-foo="bar"]', baseTrack), /Unsupported attribute selector/);
+    assert.throws(() => matchesSimpleSelector(".pt-meter .pt-progress", baseTrack), /Unsupported selector token/);
+    // (b) Mutation control: a deliberately mis-ordered base rule after status rules causes the cascade check to fail.
+    const misorderedRules = parseCssBlock(`
+      :where(.pt-progress-ok) { --pt-progress-fill: var(--pt-status-ok-fg); }
+      :where(progress, .pt-progress, [role="progressbar"], .pt-meter) { --pt-progress-fill: var(--pt-primary); }
+    `).rules;
+    assert.equal(
+      resolveCustomProp(misorderedRules, okClsInnerFill, "--pt-progress-fill"),
+      "var(--pt-primary)",
+      "Mutation control: base rule placed after status rule must clobber status fill"
+    );
+    // (c) Mutation control: omitting .pt-progress-* from the parent :not() guard reproduces the W-1 precedence inversion.
+    const unguardedRules = parseCssBlock(`
+      :where(.pt-progress-ok) { --pt-progress-fill: var(--pt-status-ok-fg); }
+      :where(.pt-meter[data-status="critical"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status])) {
+        --pt-progress-fill: var(--pt-status-critical-fg);
+      }
+    `).rules;
+    assert.equal(
+      resolveCustomProp(unguardedRules, okClsInnerFill, "--pt-progress-fill"),
+      "var(--pt-status-critical-fg)",
+      "Mutation control: unguarded parent rule must invert precedence over inner .pt-progress-ok"
     );
 
     // 4. Badge, Indicator, and Chip declarations + .pt-valid/.pt-invalid retention & shadowed .pt-warning purge
