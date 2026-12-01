@@ -39,7 +39,8 @@ import {
 } from "./helpers/tokens.mjs";
 
 import {
-  lintDerivedTokenFallbacks,
+  lintBundledCss,
+  lintCssSnippet,
   parseVarCalls,
 } from "../tools/lint.mjs";
 
@@ -1049,52 +1050,66 @@ describe("Architecture, Cascade Layers, and Token Scoping", () => {
 
     const distCss = getDistCss();
     const coreDistCss = getCoreCss();
-    for (const token of ["--pt-form-element-spacing-vertical", "--pt-form-element-spacing-horizontal"]) {
-      assert.ok(!distCss.includes(`${token}:`), `dist/picotol.css must NOT declare ${token}`);
-      assert.ok(!coreDistCss.includes(`${token}:`), `dist/picotol.core.css must NOT declare ${token}`);
+    for (const token of deprecatedTokens) {
+      assert.ok(!distCss.includes(token), `dist/picotol.css must NOT reference ${token}`);
+      assert.ok(!coreDistCss.includes(token), `dist/picotol.core.css must NOT reference ${token}`);
     }
-    assert.ok(!coreDistCss.includes("--pt-btn-padding-block:"), "dist/picotol.core.css must NOT declare --pt-btn-padding-block");
 
     assert.match(
       formsCss,
-      /padding:\s*var\(--pt-form-element-spacing-vertical,\s*var\(--pt-form-y\)\)\s*var\(--pt-form-element-spacing-horizontal,\s*var\(--pt-form-x\)\)/,
-      "forms.css must consume spacing tokens with fallback to base tokens (--pt-form-y, --pt-form-x)"
+      /padding:\s*var\(--pt-form-y\)\s*var\(--pt-form-x\)/,
+      "forms.css must consume base spacing tokens (--pt-form-y, --pt-form-x) directly"
     );
     assert.match(
       contentCss,
-      /padding:\s*var\(--pt-btn-padding-block,\s*var\(--pt-form-y\)\)\s*var\(--pt-form-x\)/,
-      "content.css button padding must consume --pt-btn-padding-block with fallback to var(--pt-form-y)"
+      /padding:\s*var\(--pt-form-y\)\s*var\(--pt-form-x\)/,
+      "content.css button padding must consume base tokens (--pt-form-y, --pt-form-x) directly"
     );
     assert.match(
       compCss,
-      /padding-block:\s*var\(--pt-btn-padding-block,\s*var\(--pt-form-y\)\)/,
-      "components.css must consume --pt-btn-padding-block with fallback to var(--pt-form-y)"
+      /padding-block:\s*1px/,
+      "components.css compact copy-pill/chip must set padding-block: 1px directly without --pt-btn-padding-block"
     );
 
-    const badSnippet1 = "button { padding: var(--pt-btn-padding-block); }";
-    const errors1 = lintDerivedTokenFallbacks(badSnippet1, "test-bad1.css");
-    assert.ok(errors1.length > 0, "Static cascade check must fail on var(--pt-btn-padding-block) without fallback");
-    assert.match(errors1[0], /--pt-btn-padding-block.*--pt-form-y/, "Error must cite expected base token");
+    const deprecatedFallbackSnippets = [
+      ["button { padding: var(--pt-btn-padding-block); }", "--pt-btn-padding-block"],
+      ["/* @deprecated */\nbutton { padding-block: var(--pt-btn-padding-block, var(--pt-form-y)); }", "--pt-btn-padding-block"],
+      ["input { padding-block: var(--pt-form-element-spacing-vertical); }", "--pt-form-element-spacing-vertical"],
+      ["/* @deprecated */\ninput { padding-block: var(--pt-form-element-spacing-vertical, var(--pt-form-y)); }", "--pt-form-element-spacing-vertical"],
+      ["input { padding-inline: var(--pt-form-element-spacing-horizontal); }", "--pt-form-element-spacing-horizontal"],
+      ["/* @deprecated */\ninput { padding-inline: var(--pt-form-element-spacing-horizontal, var(--pt-form-x)); }", "--pt-form-element-spacing-horizontal"],
+      ["/* @deprecated */\n.pt-meter { left: var(--marker-pos, 50%); }", "--marker-pos"],
+    ];
+    for (const [snippet, token] of deprecatedFallbackSnippets) {
+      const snippetErrors = lintCssSnippet(snippet, "src/components.css");
+      assert.ok(
+        snippetErrors.some((e) => e.includes(token)),
+        `lintCssSnippet must fail closed on ${token} even with fallback or @deprecated: ${snippet}`
+      );
+      const bundleErrors = lintBundledCss(`:root { --pt-form-y: 0.5rem; --pt-form-x: 0.75rem; }\n${snippet}`, "bundle.css");
+      assert.ok(
+        bundleErrors.some((e) => e.includes(token)),
+        `lintBundledCss must fail closed on ${token} even with fallback or @deprecated: ${snippet}`
+      );
+    }
 
-    const badSnippet2 = "input { padding-block: var(--pt-form-element-spacing-vertical); }";
-    const errors2 = lintDerivedTokenFallbacks(badSnippet2, "test-bad2.css");
-    assert.ok(errors2.length > 0, "Static cascade check must fail on var(--pt-form-element-spacing-vertical) without fallback");
-    assert.match(errors2[0], /--pt-form-element-spacing-vertical.*--pt-form-y/, "Error must cite expected base token");
+    for (const token of deprecatedTokens) {
+      const declSnippet = `/* @deprecated */\n:root { ${token}: 0.5rem; }`;
+      assert.ok(
+        lintCssSnippet(declSnippet, "src/tokens.css").some((e) => e.includes(token)),
+        `lintCssSnippet must reject ${token} declaration in src/tokens.css even with @deprecated`
+      );
+      assert.ok(
+        lintBundledCss(declSnippet, "bundle.css").some((e) => e.includes(token)),
+        `lintBundledCss must reject ${token} declaration even with @deprecated`
+      );
+    }
 
-    const badSnippet3 = "input { padding-inline: var(--pt-form-element-spacing-horizontal); }";
-    const errors3 = lintDerivedTokenFallbacks(badSnippet3, "test-bad3.css");
-    assert.ok(errors3.length > 0, "Static cascade check must fail on var(--pt-form-element-spacing-horizontal) without fallback");
-    assert.match(errors3[0], /--pt-form-element-spacing-horizontal.*--pt-form-x/, "Error must cite expected base token");
-
-    const goodSnippet = "button { padding-block: var(--pt-btn-padding-block, var(--pt-form-y)); }";
-    const goodErrors = lintDerivedTokenFallbacks(goodSnippet, "test-good.css");
-    assert.deepEqual(goodErrors, [], "Static cascade check must pass when fallback is supplied");
-
-    const srcFiles = fs.readdirSync(path.join(ROOT, "src")).filter((f) => f.endsWith(".css") && f !== "tokens.css" && f !== "palettes.css");
+    const srcFiles = fs.readdirSync(path.join(ROOT, "src")).filter((f) => f.endsWith(".css"));
     for (const file of srcFiles) {
       const fileContent = fs.readFileSync(path.join(ROOT, "src", file), "utf8");
-      const fileErrors = lintDerivedTokenFallbacks(fileContent, `src/${file}`);
-      assert.deepEqual(fileErrors, [], `src/${file} must have 0 static cascade check errors`);
+      const fileErrors = lintCssSnippet(fileContent, `src/${file}`);
+      assert.deepEqual(fileErrors, [], `src/${file} must have 0 lintCssSnippet errors`);
     }
 
     function resolveFallbackChain(chainString, env) {
@@ -1110,8 +1125,8 @@ describe("Architecture, Cascade Layers, and Token Scoping", () => {
       return undefined;
     }
 
-    const btnPaddingChain = "var(--pt-btn-padding-block, var(--pt-form-y))";
-    const formSpacingChain = "var(--pt-form-element-spacing-vertical, var(--pt-form-y))";
+    const btnPaddingChain = "var(--pt-form-y)";
+    const formSpacingChain = "var(--pt-form-y)";
 
     const rootEnv = { "--pt-form-y": "0.5rem" };
     const smallEnv = { "--pt-form-y": "0.25rem" };

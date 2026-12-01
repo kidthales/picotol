@@ -12,6 +12,11 @@ import sri, {
   type SriFileRecord,
   type SriManifest,
 } from '@kidthales/picotol/sri';
+import artifactManifest, {
+  type ArtifactManifest,
+  type ArtifactRecord,
+  type PicotolArtifactName,
+} from '@kidthales/picotol/manifest';
 
 // Verify @kidthales/picotol/palette-data types and runtime structure
 const data: TolQualitativeData = paletteData;
@@ -39,6 +44,15 @@ const fileIntegrity: string = fileRecord.integrity;
 const fileBytes: number = fileRecord.bytes;
 const gzipBytes: number = fileRecord.gzipBytes;
 
+// Verify @kidthales/picotol/manifest types and runtime structure
+const distManifest: ArtifactManifest = artifactManifest;
+const manifestName: string = distManifest.name;
+const manifestVersion: string = distManifest.version;
+const artifactName: PicotolArtifactName = 'picotol.min.css';
+const artifactRecord: ArtifactRecord = distManifest.artifacts[artifactName];
+const artifactSha256: string = artifactRecord.sha256;
+const artifactSizeBytes: number = artifactRecord.size_bytes;
+
 void paletteDataAlias;
 void colorHex;
 void colorName;
@@ -54,3 +68,7 @@ void packageVersion;
 void fileIntegrity;
 void fileBytes;
 void gzipBytes;
+void manifestName;
+void manifestVersion;
+void artifactSha256;
+void artifactSizeBytes;

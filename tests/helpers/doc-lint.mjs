@@ -349,22 +349,6 @@ export const REVERSE_DOC_ALLOWLIST = new Set([
   '.pt-meter-label--center',
   '.pt-meter-label--end',
   '.pt-meter-label--start',
-
-  // Deprecated aliases documented in docs/migrate-0.6.md (removed in v0.7.0)
-  '.pt-callout-danger',
-  '.pt-callout-success',
-  '.pt-dot--danger',
-  '.pt-dot--success',
-  '.pt-progress-danger',
-  '.pt-progress-success',
-  '.pt-pulse',
-  '.pt-status-dot',
-  '.pt-status-dot-critical',
-  '.pt-status-dot-danger',
-  '.pt-status-dot-info',
-  '.pt-status-dot-ok',
-  '.pt-status-dot-success',
-  '.pt-status-dot-warning',
 ]);
 
 export function extractCssClassesFromSource(cssContent, filename = 'bundle.css') {

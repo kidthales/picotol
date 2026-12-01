@@ -76,7 +76,7 @@ test("tsc rejects imports from CSS subpaths that no longer provide types conditi
   }
 });
 
-test("tsc enforces shape contracts for palette-data and sri JSON modules", () => {
+test("tsc enforces shape contracts for palette-data, sri, and manifest JSON modules", () => {
   const tempDir = fs.mkdtempSync(path.join(ROOT, "tests/fixtures/tsc/.tmp-shape-test-"));
   try {
     const invalidTs = path.join(tempDir, "invalid-shape.ts");
@@ -84,12 +84,19 @@ test("tsc enforces shape contracts for palette-data and sri JSON modules", () =>
       invalidTs,
       `import paletteData from '@kidthales/picotol/palette-data';
 import sri from '@kidthales/picotol/sri';
+import artifactManifest from '@kidthales/picotol/manifest';
 
 // Invalid property assignment must be caught by tsc
 const wrongNum: number = paletteData.schemes;
 const wrongPackage: number = sri.package;
+const wrongManifestName: number = artifactManifest.name;
+const wrongSha: number = artifactManifest.artifacts['picotol.min.css'].sha256;
+const unknownArtifact = artifactManifest.artifacts['typo.css'];
 void wrongNum;
 void wrongPackage;
+void wrongManifestName;
+void wrongSha;
+void unknownArtifact;
 `,
       "utf8"
     );
@@ -118,6 +125,7 @@ void wrongPackage;
     const result = runTsc(["-p", tempConfig, "--noEmit"]);
     assert.notEqual(result.status, 0, "Invalid type assignments must fail compilation");
     assert.match(result.stdout, /error TS2322:/, "Expected TS2322 Type mismatch error");
+    assert.match(result.stdout, /error TS7053:.*typo\.css/, "Expected TS7053 error rejecting unknown manifest artifact key");
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }

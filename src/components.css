@@ -18,7 +18,11 @@
       margin-bottom: 0;
     }
 
-    :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) & {
+    :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) &,
+    :host([data-density="compact"]) &,
+    :host(.pt-compact) &,
+    :host([data-density="tight"]) &,
+    :host(.pt-tight) & {
       margin-bottom: 0;
     }
 
@@ -349,7 +353,7 @@
     &::after { transform: rotate(-45deg); }
   }
 
-  /* 5b. Native Slide-Over Drawer Sheet (<dialog class="sheet">) */
+  /* 5b. Native Slide-Over Drawer Sheet (<dialog class="pt-sheet">) */
   @keyframes pt-sheet-slide-in-right {
     from {
       transform: translateX(100%);
@@ -492,23 +496,62 @@
     --pt-meter-mark-z: 3;
   }
 
-  :where([data-density="compact"], .pt-compact) :where(progress, .pt-progress, [role="progressbar"], .pt-meter) {
+  :where([data-density="compact"], .pt-compact) :where(progress, .pt-progress, [role="progressbar"], .pt-meter),
+  :host([data-density="compact"]) :where(progress, .pt-progress, [role="progressbar"], .pt-meter),
+  :host(.pt-compact) :where(progress, .pt-progress, [role="progressbar"], .pt-meter) {
     --pt-progress-height: 0.375rem;
   }
 
-  :is(.pt-progress-ok, [data-status="ok"]) {
-    --pt-progress-fill: var(--pt-valid);
-    --pt-marker-color: var(--pt-valid);
+  :where(
+    .pt-progress-ok,
+    .pt-meter.pt-progress-ok > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical),
+    progress[data-status="ok"],
+    .pt-progress[data-status="ok"],
+    [role="progressbar"][data-status="ok"],
+    .pt-meter[data-status="ok"],
+    .pt-meter[data-status="ok"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical)
+  ) {
+    --pt-progress-fill: var(--pt-status-ok-fg);
+    --pt-marker-color: var(--pt-status-ok-fg);
   }
 
-  :is(.pt-progress-warning, [data-status="warning"]) {
-    --pt-progress-fill: var(--pt-warning);
-    --pt-marker-color: var(--pt-warning);
+  :where(
+    .pt-progress-info,
+    .pt-meter.pt-progress-info > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical),
+    progress[data-status="info"],
+    .pt-progress[data-status="info"],
+    [role="progressbar"][data-status="info"],
+    .pt-meter[data-status="info"],
+    .pt-meter[data-status="info"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical)
+  ) {
+    --pt-progress-fill: var(--pt-status-info-fg);
+    --pt-marker-color: var(--pt-status-info-fg);
   }
 
-  :is(.pt-progress-critical, [data-status="critical"]) {
-    --pt-progress-fill: var(--pt-invalid);
-    --pt-marker-color: var(--pt-invalid);
+  :where(
+    .pt-progress-warning,
+    .pt-meter.pt-progress-warning > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical),
+    progress[data-status="warning"],
+    .pt-progress[data-status="warning"],
+    [role="progressbar"][data-status="warning"],
+    .pt-meter[data-status="warning"],
+    .pt-meter[data-status="warning"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical)
+  ) {
+    --pt-progress-fill: var(--pt-status-warning-fg);
+    --pt-marker-color: var(--pt-status-warning-fg);
+  }
+
+  :where(
+    .pt-progress-critical,
+    .pt-meter.pt-progress-critical > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical),
+    progress[data-status="critical"],
+    .pt-progress[data-status="critical"],
+    [role="progressbar"][data-status="critical"],
+    .pt-meter[data-status="critical"],
+    .pt-meter[data-status="critical"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical)
+  ) {
+    --pt-progress-fill: var(--pt-status-critical-fg);
+    --pt-marker-color: var(--pt-status-critical-fg);
   }
 
   progress {
@@ -849,13 +892,9 @@
       border-color: var(--pt-primary);
       --pt-icon-color: var(--pt-primary);
     }
-    &:is([role="alert"], .pt-invalid) {
+    &:is(.pt-invalid) {
       border-color: var(--pt-invalid);
       --pt-icon-color: var(--pt-invalid);
-    }
-    &:is(.pt-warning) {
-      border-color: var(--pt-warning);
-      --pt-icon-color: var(--pt-warning);
     }
     &:is(.pt-valid) {
       border-color: var(--pt-valid);
@@ -939,17 +978,17 @@
       background-color: var(--pt-muted-border);
     }
 
-    &:is(.pt-dot--ok) {
+    &:is(.pt-dot--ok, [data-status="ok"]) {
       background-color: var(--pt-status-ok-fg);
       box-shadow: 0 0 0 2px var(--pt-status-ok-bg);
     }
-    &:is(.pt-dot--warning) {
+    &:is(.pt-dot--warning, [data-status="warning"]) {
       background-color: var(--pt-status-warning-fg);
     }
-    &:is(.pt-dot--critical) {
+    &:is(.pt-dot--critical, [data-status="critical"]) {
       background-color: var(--pt-status-critical-fg);
     }
-    &:is(.pt-dot--info) {
+    &:is(.pt-dot--info, [data-status="info"]) {
       background-color: var(--pt-status-info-fg);
     }
     &:is(.pt-dot--pulse) {
@@ -987,9 +1026,12 @@
     text-decoration: none;
     transition: background-color var(--pt-transition), border-color var(--pt-transition);
 
-    :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) & {
-      --pt-btn-padding-block: 1px;
-      padding-block: var(--pt-btn-padding-block, var(--pt-form-y));
+    :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) &,
+    :host([data-density="compact"]) &,
+    :host(.pt-compact) &,
+    :host([data-density="tight"]) &,
+    :host(.pt-tight) & {
+      padding-block: 1px;
     }
 
     &:hover {
@@ -1251,19 +1293,19 @@
       color: var(--pt-color);
     }
 
-    &:is(.pt-callout-ok, .pt-ok) {
+    &:is(.pt-callout-ok, .pt-ok, [data-status="ok"]) {
       --pt-callout-border: var(--pt-status-ok-border);
       --pt-callout-bg: var(--pt-status-ok-bg);
     }
-    &:is(.pt-callout-critical, .pt-critical) {
+    &:is(.pt-callout-critical, .pt-critical, [data-status="critical"]) {
       --pt-callout-border: var(--pt-status-critical-border);
       --pt-callout-bg: var(--pt-status-critical-bg);
     }
-    &:is(.pt-callout-warning, .pt-warning) {
+    &:is(.pt-callout-warning, .pt-warning, [data-status="warning"]) {
       --pt-callout-border: var(--pt-status-warning-border);
       --pt-callout-bg: var(--pt-status-warning-bg);
     }
-    &:is(.pt-callout-info, .pt-info, .pt-primary) {
+    &:is(.pt-callout-info, .pt-info, .pt-primary, [data-status="info"]) {
       --pt-callout-border: var(--pt-status-info-border);
       --pt-callout-bg: var(--pt-status-info-bg);
     }

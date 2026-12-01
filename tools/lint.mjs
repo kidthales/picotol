@@ -3,7 +3,7 @@
 //   2. Paul Tol hex purity, forbidden color functions (rgb/hsl/oklch/lab/lch/oklab/hwb/color),
 //      and forbidden CSS named colors (keywords transparent, currentColor, inherit stay allowed)
 //   3. Custom property naming (--pt-* / --tol-*) & undefined var(--*) detection
-//   4. Late-bound density tokens & derived token fallback chain static cascade check
+//   4. Fail-closed rejection of deprecated v0.5/v0.6 custom properties & selectors
 //   5. Accessibility CSS rules: prohibits outline:none/0 and px font-size; requires
 //      :focus-visible, .skip-to-content, .sr-only, forced-colors, reduced-motion, print
 //   6. Demo HTML linter: verifies all classes, #hash anchors, aria-describedby,
@@ -75,20 +75,25 @@ export const CSS_NAMED_COLORS = new Set([
   'whitesmoke', 'yellow', 'yellowgreen',
 ]);
 
-export const DEPRECATED_CUSTOM_PROPERTY_ALLOWLIST = new Set([
+export const DEPRECATED_CUSTOM_PROPERTIES = new Set([
   '--pt-form-element-spacing-vertical',
   '--pt-form-element-spacing-horizontal',
   '--pt-btn-padding-block',
+  '--marker-pos',
 ]);
 
 export function extractClassesFromAst(selectors, set = new Set()) {
   if (!selectors) return set;
-  for (const sel of selectors) {
-    for (const comp of sel) {
-      if (comp.type === 'class') {
-        set.add(comp.name);
-      } else if (comp.selectors) {
-        extractClassesFromAst(comp.selectors, set);
+  for (const item of selectors) {
+    if (Array.isArray(item)) {
+      extractClassesFromAst(item, set);
+    } else if (item && typeof item === 'object') {
+      if (item.type === 'class') {
+        set.add(item.name);
+      } else if (item.selectors) {
+        extractClassesFromAst(item.selectors, set);
+      } else if (item.selector) {
+        extractClassesFromAst(item.selector, set);
       }
     }
   }
@@ -130,27 +135,46 @@ export function lintClassNamingConventions(content, filename = 'snippet.css') {
   return errors;
 }
 
-export function lintDeprecatedSelectorAnnotations(content, filename = 'snippet.css') {
+export function lintDeprecatedSelectors(content, filename = 'snippet.css') {
   const errors = [];
   const normFilename = filename.replaceAll('\\', '/');
-  if (!normFilename.startsWith('src/')) return errors;
+  if (!normFilename.startsWith('src/') && !normFilename.startsWith('dist/')) return errors;
 
-  const lines = content.split(/\r?\n/);
+  const stripped = scanCssCommentsAndLiterals(content, {
+    replaceStrings: true,
+    preserveAttrStrings: true,
+    preserveCommentNewlines: true,
+  });
   const deprecatedSelectorTokenRe =
-    /(?:\.(?:pt-)?status-dot\b|\.pt-(?:progress|callout|dot)--(?:success|danger)\b|\.pt-(?:progress|callout)-(?:success|danger)\b|(?<![a-zA-Z0-9_$-])\.(?:success|danger)\b|\[data-status=["'](?:success|danger|backlog|no-status)["']\])/;
+    /(?:\.(?:pt-)?status-dot\b|\.pt-(?:progress|callout|dot)--(?:success|danger)(?![\w-])|\.pt-(?:progress|callout)-(?:success|danger)(?![\w-])|\.pt-pulse(?![\w-])|(?<!\\)\.(?:success|danger|pulse)(?![\w-])|\[\s*data-status\s*(?:[~|^$*]?=)\s*(?:["'](?:success|danger|backlog|no-status|valid|invalid)["']|(?:success|danger|backlog|no-status|valid|invalid)(?![\w-]))(?:\s+[isIS])?\s*\])/;
 
+  if (normFilename.startsWith('dist/')) {
+    const globalRe = new RegExp(deprecatedSelectorTokenRe.source, 'g');
+    const seenSnippets = new Set();
+    for (const match of stripped.matchAll(globalRe)) {
+      const idx = match.index;
+      const before = stripped.slice(0, idx);
+      const start = Math.max(before.lastIndexOf('{'), before.lastIndexOf('}'), before.lastIndexOf(';')) + 1;
+      const nextBrace = stripped.indexOf('{', idx + match[0].length);
+      const rawEnd = nextBrace === -1 ? stripped.length : nextBrace;
+      const rawSnippet = stripped.slice(start, rawEnd).replace(/\s+/g, ' ').trim();
+      const snippet = rawSnippet.length > 120 ? `${rawSnippet.slice(0, 120)}...` : rawSnippet;
+      if (seenSnippets.has(snippet)) continue;
+      seenSnippets.add(snippet);
+      errors.push(`[${filename}] Deprecated v0.5/v0.6 selector is forbidden: "${snippet}"`);
+    }
+    return errors;
+  }
+
+  const lines = stripped.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const trimmed = line.trim();
-    if (trimmed.startsWith('/*') && trimmed.endsWith('*/')) continue;
-    if (deprecatedSelectorTokenRe.test(line)) {
-      const hasDeprecatedOnLine = line.includes('@deprecated');
-      const hasDeprecatedAbove = i > 0 && lines[i - 1].includes('@deprecated');
-      if (!hasDeprecatedOnLine && !hasDeprecatedAbove) {
-        errors.push(
-          `[${filename}:${i + 1}] Deprecated selector containing status vocabulary/dot primitive lacks /* @deprecated */ comment: "${trimmed}"`
-        );
-      }
+    const trimmed = lines[i].trim();
+    if (!trimmed) continue;
+    if (deprecatedSelectorTokenRe.test(lines[i])) {
+      const preview = trimmed.length > 120 ? `${trimmed.slice(0, 120)}...` : trimmed;
+      errors.push(
+        `[${filename}:${i + 1}] Deprecated v0.5/v0.6 selector is forbidden (even with @deprecated annotation): "${preview}"`
+      );
     }
   }
   return errors;
@@ -270,12 +294,6 @@ export function lintPhysicalDirectionProperties(cleanCss, filename = 'snippet.cs
   return errors;
 }
 
-export const DERIVED_TOKENS = new Map([
-  ['--pt-form-element-spacing-vertical', '--pt-form-y'],
-  ['--pt-form-element-spacing-horizontal', '--pt-form-x'],
-  ['--pt-btn-padding-block', '--pt-form-y'],
-]);
-
 export function parseVarCalls(css) {
   const calls = [];
   let i = 0;
@@ -324,44 +342,29 @@ export function parseVarCalls(css) {
   return calls;
 }
 
-export function lintDerivedTokenFallbacks(content, filename = 'src/components.css') {
-  const errors = [];
-  const cleanContent = stripCssComments(content);
-  const calls = parseVarCalls(cleanContent);
-  for (const c of calls) {
-    if (DERIVED_TOKENS.has(c.varName)) {
-      const baseToken = DERIVED_TOKENS.get(c.varName);
-      if (!c.fallback) {
-        errors.push(
-          `[${filename}] Derived token "${c.varName}" read without fallback to base token (expected fallback containing "${baseToken}")`
-        );
-      } else if (!c.fallback.includes(baseToken)) {
-        errors.push(
-          `[${filename}] Derived token "${c.varName}" has fallback "${c.fallback}" that does not resolve to base token "${baseToken}"`
-        );
-      }
-    }
-  }
-  return errors;
-}
-
-function scanCssCommentsAndLiterals(css, { replaceStrings = false } = {}) {
+function scanCssCommentsAndLiterals(
+  css,
+  { replaceStrings = false, preserveAttrStrings = false, preserveCommentNewlines = false } = {}
+) {
   // Single-pass CSS lexer that strips /* ... */ comments while tracking quoted strings
   // ("...", '...') and unquoted url(...) tokens in one unified state machine so quotes
   // inside unquoted url(...) can never mispair with string quotes outside url(...).
   let out = '';
   let quote = null;
+  let replaceCurrentString = false;
   let inUnquotedUrl = false;
+  let bracketDepth = 0;
   for (let i = 0; i < css.length; i++) {
     const ch = css[i];
     if (quote) {
       if (ch === '\\' && i + 1 < css.length) {
-        if (!replaceStrings) out += ch + css[i + 1];
+        if (!replaceCurrentString) out += ch + css[i + 1];
         i++;
       } else if (ch === quote) {
-        if (!replaceStrings) out += ch;
+        if (!replaceCurrentString) out += ch;
         quote = null;
-      } else if (!replaceStrings) {
+        replaceCurrentString = false;
+      } else if (!replaceCurrentString) {
         out += ch;
       }
       continue;
@@ -378,13 +381,28 @@ function scanCssCommentsAndLiterals(css, { replaceStrings = false } = {}) {
       }
       continue;
     }
+    if (ch === '[') {
+      bracketDepth++;
+      out += ch;
+      continue;
+    }
+    if (ch === ']') {
+      bracketDepth = Math.max(0, bracketDepth - 1);
+      out += ch;
+      continue;
+    }
     if (ch === '"' || ch === "'") {
       quote = ch;
-      out += replaceStrings ? '""' : ch;
+      replaceCurrentString = replaceStrings && !(preserveAttrStrings && bracketDepth > 0);
+      out += replaceCurrentString ? '""' : ch;
       continue;
     }
     if (ch === '/' && css[i + 1] === '*') {
       const closeIdx = css.indexOf('*/', i + 2);
+      const endIdx = closeIdx === -1 ? css.length : closeIdx + 2;
+      if (preserveCommentNewlines) {
+        out += css.slice(i, endIdx).replace(/[^\r\n]/g, '');
+      }
       if (closeIdx === -1) break;
       i = closeIdx + 1;
       continue;
@@ -457,10 +475,14 @@ export function lintCssSnippet(content, filename = 'snippet.css', opts = {}) {
 
   const cleanContent = stripCssComments(content);
 
-  // 2. Custom property naming convention (--pt-* or --tol-*)
+  // 2. Custom property naming convention (--pt-* or --tol-*) & deprecated v0.5/v0.6 property rejection
   for (const match of cleanContent.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)) {
     const propName = match[1];
-    if (!/^--(pt|tol)-[a-z0-9_-]+$/.test(propName)) {
+    if (DEPRECATED_CUSTOM_PROPERTIES.has(propName)) {
+      errors.push(
+        `[${filename}] Deprecated v0.5/v0.6 custom property declaration "${propName}" is forbidden (even with @deprecated annotation)`
+      );
+    } else if (!/^--(pt|tol)-[a-z0-9_-]+$/.test(propName)) {
       errors.push(`[${filename}] Invalid custom property name "${propName}" (must match --pt-* or --tol-*)`);
     }
   }
@@ -509,11 +531,13 @@ export function lintCssSnippet(content, filename = 'snippet.css', opts = {}) {
     errors.push(`[${filename}] Scalable typography violation: fixed "px" font-size found (use rem, em, %, or clamp)`);
   }
 
-  // 5. Late-bound density tokens & derived token fallback chain static cascade check
-  const normFilename = filename.replaceAll('\\', '/');
-  const isTokenFile = normFilename.endsWith('tokens.css') || normFilename.endsWith('palettes.css');
-  if (!isTokenFile) {
-    errors.push(...lintDerivedTokenFallbacks(cleanContent, filename));
+  // 5. Fail-closed rejection of deprecated v0.5/v0.6 custom property references (even with fallback or @deprecated)
+  for (const call of parseVarCalls(cleanContent)) {
+    if (DEPRECATED_CUSTOM_PROPERTIES.has(call.varName)) {
+      errors.push(
+        `[${filename}] Deprecated v0.5/v0.6 custom property "${call.varName}" is forbidden (even with fallback or @deprecated annotation)`
+      );
+    }
   }
 
   // 6. Logical properties and physical direction keyword linter (Issue #217)
@@ -522,8 +546,8 @@ export function lintCssSnippet(content, filename = 'snippet.css', opts = {}) {
   // 7. Canonical class prefix convention (Issue #214)
   errors.push(...lintClassNamingConventions(content, filename));
 
-  // 8. Deprecated status selector annotation gate (ADR 0001 §3, Issue #208)
-  errors.push(...lintDeprecatedSelectorAnnotations(content, filename));
+  // 8. Deprecated status & dot selector fail-closed gate (ADR 0001 §3, Issue #208, #293)
+  errors.push(...lintDeprecatedSelectors(content, filename));
 
   return errors;
 }
@@ -533,6 +557,12 @@ export function lintBundledCss(bundledCss, entry = 'bundle.css') {
   const cleanCss = stripCssComments(bundledCss);
   const definedVars = new Set([...cleanCss.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)].map((m) => m[1]));
   const usedVars = new Set([...cleanCss.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)].map((m) => m[1]));
+
+  for (const defined of definedVars) {
+    if (DEPRECATED_CUSTOM_PROPERTIES.has(defined)) {
+      errors.push(`[${entry}] Deprecated CSS custom property declared: ${defined}`);
+    }
+  }
 
   // Allow optional consumer hook custom properties when every var(...) reference includes a fallback
   const optionalHookVars = new Set(['--pt-btn-color', '--pt-marker-pos']);
@@ -549,9 +579,6 @@ export function lintBundledCss(bundledCss, entry = 'bundle.css') {
   for (const used of usedVars) {
     if (definedVars.has(used)) continue;
     if (optionalHookVars.has(used) && fallbackCount.get(used) === totalUseCount.get(used)) {
-      continue;
-    }
-    if (DEPRECATED_CUSTOM_PROPERTY_ALLOWLIST.has(used) && fallbackCount.get(used) === totalUseCount.get(used)) {
       continue;
     }
     errors.push(`[${entry}] Undefined CSS custom property referenced: ${used}`);
@@ -1234,6 +1261,7 @@ export function runLint() {
         errors.push(`[dist/${f}] Deprecated layer "picotol.legacy" must not appear in distribution builds.`);
       }
       errors.push(...lintClassNamingConventions(distContent, `dist/${f}`));
+      errors.push(...lintDeprecatedSelectors(distContent, `dist/${f}`));
     }
   }
 

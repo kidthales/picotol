@@ -11,9 +11,12 @@ import {
   getCoreCss,
   getCoreMinCss,
   getLayerCss,
+  getLayerMinCss,
   getSrcBaseCss,
   getSrcComponentsCss,
+  getSrcFormsCss,
   getSrcNavCss,
+  getSrcTokensCss,
   getReadme,
   getDemoHtml,
 } from "./helpers/fixtures.mjs";
@@ -24,6 +27,10 @@ import {
   contrastRatio,
   mixSrgb,
   schemeColor,
+  extractLayerBlock,
+  parseCssBlock,
+  splitSelectors,
+  stripCssComments,
   getPicotolTokens,
 } from "./helpers/tokens.mjs";
 
@@ -236,6 +243,20 @@ describe("WCAG 2.2 Contrast Verification", () => {
       Math.abs(lumWarnBorder - lumInfoBorder) > 0.2,
       "Warning border must maintain > 0.2 luminance separation from Info border in greyscale"
     );
+
+    // WCAG 2.2 SC 1.4.11 non-text contrast (>= 3.0:1) for progress status fills (--pt-status-*-fg)
+    // against the progress track (--pt-progress-bg -> --pt-surface) in both light and dark modes (#294)
+    for (const mode of ["light", "dark"]) {
+      const trackBg = tokens.getToken("--pt-surface", mode);
+      for (const status of ["ok", "info", "warning", "critical"]) {
+        const fill = tokens.getToken(`--pt-status-${status}-fg`, mode);
+        const cr = contrastRatio(fill, trackBg);
+        assert.ok(
+          cr >= 3.0,
+          `[${mode}] Progress fill --pt-status-${status}-fg (${fill}) on --pt-surface track (${trackBg}) must achieve WCAG 2.2 SC 1.4.11 >= 3.0:1 (got ${cr.toFixed(2)}:1)`
+        );
+      }
+    }
   });
 
   test("Status Callout & Badge Body Foreground Contrast Policy (Issue #202)", () => {
@@ -504,6 +525,124 @@ describe("Component Semantics and Non-Text Affordances", () => {
     }
 
     assert.ok(totalInspected >= 20, `Must inspect at least 20 documented status examples (inspected ${totalInspected})`);
+  });
+
+  test("Zero [role=alert] hijack and strictly scoped [data-status] selectors across @layer picotol.components (Issue #294)", () => {
+    const tokensCss = getSrcTokensCss();
+    const baseCss = getSrcBaseCss();
+    const formsCss = getSrcFormsCss();
+    const compCss = getSrcComponentsCss();
+    const fullCss = getDistCss();
+    const fullMin = getDistMinCss();
+    const coreCss = getCoreCss();
+    const coreMin = getCoreMinCss();
+    const layerCss = getLayerCss();
+    const layerMin = getLayerMinCss();
+
+    // 1. Zero bare [role="alert"] visual hijack in source and compiled CSS
+    for (const [name, css] of [
+      ["src/tokens.css", tokensCss],
+      ["src/base.css", baseCss],
+      ["src/forms.css", formsCss],
+      ["src/components.css", compCss],
+      ["dist/picotol.css", fullCss],
+      ["dist/picotol.min.css", fullMin],
+      ["dist/picotol.core.css", coreCss],
+      ["dist/picotol.core.min.css", coreMin],
+      ["dist/picotol.layer.css", layerCss],
+      ["dist/picotol.layer.min.css", layerMin],
+    ]) {
+      assert.doesNotMatch(
+        stripCssComments(css),
+        /\[role\s*=\s*["']?alert["']?\]/i,
+        `${name} must not style bare [role="alert"] selectors`
+      );
+    }
+
+    // 2. Exact scoped [data-status] selector set across @layer picotol.components (src + compiled)
+    const canonicalStatuses = ["ok", "info", "warning", "critical"];
+    const expectedStatusSelectors = new Set([
+      ':where(.pt-dot):is([data-status="idle"], [data-status="neutral"])',
+    ]);
+    for (const s of canonicalStatuses) {
+      const innerStatusGuard = ":not([data-status], .pt-progress-ok, .pt-progress-info, .pt-progress-warning, .pt-progress-critical)";
+      expectedStatusSelectors.add(
+        `:where(.pt-progress-${s}, .pt-meter.pt-progress-${s} > :where(progress, .pt-progress, [role="progressbar"])${innerStatusGuard}, progress[data-status="${s}"], .pt-progress[data-status="${s}"], [role="progressbar"][data-status="${s}"], .pt-meter[data-status="${s}"], .pt-meter[data-status="${s}"] > :where(progress, .pt-progress, [role="progressbar"])${innerStatusGuard})`
+      );
+      expectedStatusSelectors.add(`:where(.pt-meter-range):is(.pt-${s}, [data-status="${s}"])`);
+      expectedStatusSelectors.add(
+        `:where(.pt-gauge-marker, .pt-meter-mark, .pt-meter-mark--start, .pt-meter-mark--end, .pt-gauge-marker--start, .pt-gauge-marker--end):is(.pt-${s}, [data-status="${s}"])`
+      );
+      for (const cls of [".pt-badge", ".pt-indicator", ".pt-chip"]) {
+        expectedStatusSelectors.add(`${cls}[data-status="${s}"]`);
+      }
+      expectedStatusSelectors.add(`:where(.pt-dot):is(.pt-dot--${s}, [data-status="${s}"])`);
+      expectedStatusSelectors.add(
+        `:where(.pt-callout):is(.pt-callout-${s}, .pt-${s}, ${s === "info" ? ".pt-primary, " : ""}[data-status="${s}"])`
+      );
+    }
+
+    function collectEffectiveStatusSelectors(rule, parentSelectors = null) {
+      if (rule.selector.startsWith("@")) {
+        return rule.rules.flatMap((child) => collectEffectiveStatusSelectors(child, parentSelectors));
+      }
+      const parts = splitSelectors(rule.selector).map((s) =>
+        s.replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim()
+      );
+      const effective = parentSelectors
+        ? parentSelectors.flatMap((parent) =>
+            parts.map((part) => (part.includes("&") ? part.replaceAll("&", parent) : `${parent} ${part}`))
+          )
+        : parts;
+      const own = effective.filter((sel) => sel.includes("[data-status"));
+      const nested = rule.rules.flatMap((child) => collectEffectiveStatusSelectors(child, effective));
+      return [...own, ...nested];
+    }
+
+    for (const [name, css] of [
+      ["src/components.css", compCss],
+      ["dist/picotol.css", fullCss],
+      ["dist/picotol.layer.css", layerCss],
+    ]) {
+      const componentsBlock = extractLayerBlock(css, "components");
+      assert.ok(componentsBlock, `${name} must declare @layer picotol.components`);
+      const parsed = parseCssBlock(componentsBlock);
+      const statusSelectors = parsed.rules.flatMap((r) => collectEffectiveStatusSelectors(r, null));
+      assert.equal(
+        statusSelectors.length,
+        expectedStatusSelectors.size,
+        `${name} must emit exactly ${expectedStatusSelectors.size} scoped [data-status] selectors`
+      );
+
+      const seen = new Set();
+      for (const sel of statusSelectors) {
+        assert.ok(
+          expectedStatusSelectors.has(sel),
+          `${name} contains unscoped or unexpected [data-status] selector: "${sel}"`
+        );
+        seen.add(sel);
+      }
+      assert.equal(seen.size, expectedStatusSelectors.size, `${name} must cover all expected [data-status] selectors`);
+
+      // Non-component layers must not emit [data-status] rules
+      for (const layerName of ["tokens", "reset", "base", "utilities"]) {
+        const block = extractLayerBlock(css, layerName);
+        if (block) {
+          assert.ok(
+            !block.includes("[data-status"),
+            `${name} @layer picotol.${layerName} must not contain [data-status] selectors`
+          );
+        }
+      }
+    }
+
+    // Core bundles must not contain [data-status] selectors
+    for (const [name, css] of [
+      ["dist/picotol.core.css", coreCss],
+      ["dist/picotol.core.min.css", coreMin],
+    ]) {
+      assert.ok(!stripCssComments(css).includes("[data-status"), `${name} must not contain [data-status] selectors`);
+    }
   });
 });
 

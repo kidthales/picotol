@@ -64,6 +64,7 @@ export const HISTORICAL_DOC_ALLOWLIST = [
   { file: 'CHANGELOG.md', token: '.pt-progress-danger', count: 1 },
   { file: 'CHANGELOG.md', token: '.pt-dot--success', count: 1 },
   { file: 'CHANGELOG.md', token: '.pt-dot--danger', count: 1 },
+  { file: 'CHANGELOG.md', token: '.pt-pulse', count: 1 },
   { file: 'docs/RELEASE_NOTES_V0_7_0.md', token: '.status-dot', count: 1 },
   { file: 'docs/RELEASE_NOTES_V0_7_0.md', token: '.pt-status-dot*', count: 1 },
   { file: 'docs/RELEASE_NOTES_V0_7_0.md', token: '.pt-callout-success', count: 1 },
@@ -613,6 +614,30 @@ test('reverse doc-lint: REVERSE_DOC_ALLOWLIST entries are stale if documented in
     staleEntries,
     [],
     `Allowlist entries in REVERSE_DOC_ALLOWLIST are documented in README.md and must be removed from allowlist:\n  • ${staleEntries.join('\n  • ')}`
+  );
+});
+
+test('reverse doc-lint: every REVERSE_DOC_ALLOWLIST entry exists in dist/picotol.css (Issue #293)', () => {
+  const distCss = fs.readFileSync(path.join(ROOT, 'dist/picotol.css'), 'utf8');
+  const cssClasses = extractCssClassesFromSource(distCss);
+
+  assert.ok(
+    REVERSE_DOC_ALLOWLIST.size > 0,
+    'REVERSE_DOC_ALLOWLIST must be non-empty for existence check to be non-vacuous'
+  );
+
+  const missingEntries = [];
+  for (const item of REVERSE_DOC_ALLOWLIST) {
+    const className = item.startsWith('.') ? item.slice(1) : item;
+    if (!cssClasses.has(className) || !tokenExistsInCss(item, distCss)) {
+      missingEntries.push(item);
+    }
+  }
+
+  assert.deepEqual(
+    missingEntries,
+    [],
+    `Dead entries in REVERSE_DOC_ALLOWLIST do not exist in dist/picotol.css:\n  • ${missingEntries.join('\n  • ')}`
   );
 });
 
