@@ -93,8 +93,8 @@
     }
   }
 
-  /* 3. Dropdown & Native Popover (details.pt-dropdown, .pt-popover, details[role="menu"]) */
-  :where(details.pt-dropdown, .pt-popover, .pt-dropdown, details[role="menu"]) {
+  /* 3. Dropdown & Native Popover (details.pt-dropdown, .pt-popover, .pt-dropdown) */
+  :where(details.pt-dropdown, .pt-popover, .pt-dropdown) {
     position: relative;
     border: 0;
     padding: 0;
@@ -349,7 +349,7 @@
     &::after { transform: rotate(-45deg); }
   }
 
-  /* 5b. Native Slide-Over Drawer Sheet (<dialog class="sheet">) */
+  /* 5b. Native Slide-Over Drawer Sheet (<dialog class="pt-sheet">) */
   @keyframes pt-sheet-slide-in-right {
     from {
       transform: translateX(100%);
@@ -988,8 +988,7 @@
     transition: background-color var(--pt-transition), border-color var(--pt-transition);
 
     :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) & {
-      --pt-btn-padding-block: 1px;
-      padding-block: var(--pt-btn-padding-block, var(--pt-form-y));
+      padding-block: 1px;
     }
 
     &:hover {

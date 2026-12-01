@@ -86,8 +86,8 @@ describe("Navigation and Form Control Baseline (nav.css & forms.css)", () => {
     assert.match(formsCss, /:where\(label,\s*fieldset > legend\)\s*\{[^}]*display:\s*block;/);
     assert.match(formsCss, /fieldset\s*\{[^}]*border:\s*0;/);
 
-    // 2. Text input baseline and custom property fallbacks
-    assert.match(formsCss, /padding:\s*var\(--pt-form-element-spacing-vertical,\s*var\(--pt-form-y\)\)\s*var\(--pt-form-element-spacing-horizontal,\s*var\(--pt-form-x\)\);/);
+    // 2. Text input baseline and base token padding
+    assert.match(formsCss, /padding:\s*var\(--pt-form-y\)\s*var\(--pt-form-x\);/);
     assert.match(formsCss, /&:focus-visible\s*\{[^}]*border-color:\s*var\(--pt-primary\);/);
 
     // 3. Validation states with small indicators
@@ -2453,20 +2453,22 @@ describe("Cards, Layout Grids, and Density Resets", () => {
   const compCss = fs.readFileSync(path.join(ROOT, "src/components.css"), "utf8");
   const demoHtml = fs.readFileSync(path.join(ROOT, "dist/demo/index.html"), "utf8");
 
-  // 1. Form control padding wired to --pt-form-y and --pt-form-x (with late-bind fallbacks in forms.css)
+  // 1. Form control padding wired directly to --pt-form-y and --pt-form-x
   assert.ok(
     !tokensCss.includes("--pt-form-element-spacing-vertical:") &&
     !tokensCss.includes("--pt-form-element-spacing-horizontal:"),
-    "Tokens CSS must NOT declare --pt-form-element-spacing-vertical or horizontal at root in v0.6.0 (Issue #209)"
+    "Tokens CSS must NOT declare --pt-form-element-spacing-vertical or horizontal at root"
   );
   assert.ok(
-    formsCss.includes("var(--pt-form-element-spacing-vertical, var(--pt-form-y)) var(--pt-form-element-spacing-horizontal, var(--pt-form-x))"),
-    "Forms CSS must wire input, select, textarea padding to spacing custom properties with base fallbacks"
+    !formsCss.includes("--pt-form-element-spacing-vertical") &&
+    !formsCss.includes("--pt-form-element-spacing-horizontal") &&
+    formsCss.includes("padding: var(--pt-form-y) var(--pt-form-x);"),
+    "Forms CSS must wire input, select, textarea padding directly to --pt-form-y and --pt-form-x"
   );
   assert.ok(
-    coreCss.includes("--pt-form-element-spacing-vertical") &&
-    coreCss.includes("--pt-form-element-spacing-horizontal"),
-    "Core bundle must include form element spacing tokens"
+    !coreCss.includes("--pt-form-element-spacing-vertical") &&
+    !coreCss.includes("--pt-form-element-spacing-horizontal"),
+    "Core bundle must not emit legacy form element spacing tokens"
   );
 
   // 2. Table cell padding wired to --pt-table-cell-padding-block and inline
@@ -2485,19 +2487,20 @@ describe("Cards, Layout Grids, and Density Resets", () => {
     "Core bundle must include table cell padding custom properties"
   );
 
-  // 3. Button and micro-action vertical padding wired to --pt-btn-padding-block with base fallback
+  // 3. Button and micro-action vertical padding wired directly to --pt-form-y / 1px
   assert.ok(
     !tokensCss.includes("--pt-btn-padding-block:"),
-    "Tokens CSS must NOT declare --pt-btn-padding-block at root in v0.6.0 (Issue #209)"
+    "Tokens CSS must NOT declare --pt-btn-padding-block at root"
   );
   assert.ok(
-    contentCss.includes("padding: var(--pt-btn-padding-block, var(--pt-form-y)) var(--pt-form-x);"),
-    "Content CSS must wire button padding to --pt-btn-padding-block with --pt-form-y fallback"
+    !contentCss.includes("--pt-btn-padding-block") &&
+    contentCss.includes("padding: var(--pt-form-y) var(--pt-form-x);"),
+    "Content CSS must wire button padding directly to --pt-form-y and --pt-form-x"
   );
   assert.ok(
-    compCss.includes("--pt-btn-padding-block: 1px;") &&
-    compCss.includes("padding-block: var(--pt-btn-padding-block, var(--pt-form-y));"),
-    "Components CSS must tighten .pt-copy-pill and .pt-chip padding-block in compact context"
+    !compCss.includes("--pt-btn-padding-block") &&
+    compCss.includes("padding-block: 1px;"),
+    "Components CSS must tighten .pt-copy-pill and .pt-chip padding-block in compact context without --pt-btn-padding-block indirection"
   );
 
   // 4. Compact gap utility exposed and wired to --pt-grid-gap

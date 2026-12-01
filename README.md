@@ -124,7 +124,7 @@ if ($hash -ne $exp) { throw "SHA256 mismatch" }
 When serving from CDNs, assert SRI digests from `dist/sri.json`:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-alpha.1/dist/picotol.min.css" integrity="sha384-aDjgHlaGZmviPq6Be9S9EgqLgsSAPP6cExWq2fN5g4zQ2tHAJQiQshiXq+Dcn88c" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-alpha.1/dist/picotol.min.css" integrity="sha384-WIMuRtkOOyzYW6JNpaswwCeKmqAy2fv3CGp4a4F/pxq3Er5ipj//QNMBOa9XgFhb" crossorigin="anonymous" />
 ```
 
 ---
@@ -166,7 +166,7 @@ import "@kidthales/picotol/palettes";
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="stylesheet" href="https://unpkg.com/@kidthales/picotol@1.0.0-alpha.1/dist/picotol.min.css" integrity="sha384-aDjgHlaGZmviPq6Be9S9EgqLgsSAPP6cExWq2fN5g4zQ2tHAJQiQshiXq+Dcn88c" crossorigin="anonymous" />
+    <link rel="stylesheet" href="https://unpkg.com/@kidthales/picotol@1.0.0-alpha.1/dist/picotol.min.css" integrity="sha384-WIMuRtkOOyzYW6JNpaswwCeKmqAy2fv3CGp4a4F/pxq3Er5ipj//QNMBOa9XgFhb" crossorigin="anonymous" />
     <title>Semantic HTML with Accessible Design Tokens</title>
   </head>
   <body class="pt-app">
@@ -367,7 +367,7 @@ Downstream consumers can hook directly into specific sublayers without battling 
 <style>
   @layer picotol, app-theme, app-components, app-utilities;
 </style>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-alpha.1/dist/picotol.layer.min.css" integrity="sha384-aDjgHlaGZmviPq6Be9S9EgqLgsSAPP6cExWq2fN5g4zQ2tHAJQiQshiXq+Dcn88c" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-alpha.1/dist/picotol.layer.min.css" integrity="sha384-WIMuRtkOOyzYW6JNpaswwCeKmqAy2fv3CGp4a4F/pxq3Er5ipj//QNMBOa9XgFhb" crossorigin="anonymous" />
 <link rel="stylesheet" href="/css/theme.css" layer="app-theme" />
 <link rel="stylesheet" href="/css/components.css" layer="app-components" />
 <link rel="stylesheet" href="/css/utilities.css" layer="app-utilities" />
@@ -829,9 +829,9 @@ For narrow IDE corridors ($\le 360\text{px}$) and compact viewports, equal-fill 
 > **Container Pattern & Replaced Element Limits**: Native `<progress>` elements in HTML/browsers (Chromium, Firefox, WebKit) are replaced/void-like elements that cannot render child DOM elements (`.pt-gauge-marker`, `.pt-meter-mark`, `.pt-meter-label`). For rich meters with threshold pins, markers, and range bands, use the standard container pattern: `<div class="pt-meter">` wrapping `<div class="pt-progress" role="progressbar">`. Basic `<progress>` without child pins remains fully supported for simple indeterminate and determinate progress bars.
 
 - **Marker Containers & Pin Drawing**: `.pt-meter-mark` (or `.pt-gauge-marker`) serves as the positioned container and automatically draws the indicator pin via its `::before` pseudo-element. Children elements are strictly labels (`.pt-meter-label`, `[data-label]`, or `.pt-gauge-label`).
-- **Canonical Placement (`data-placement`)**: `data-placement="top"` (default) or `data-placement="bottom"`. Modifier `.pt-bottom` is also supported (compatibility classes .top and .bottom are retained until v0.7.0).
+- **Canonical Placement (`data-placement`)**: `data-placement="top"` (default) or `data-placement="bottom"`. Modifier `.pt-bottom` is also supported.
 - **Positioning**: Pin position configured via `--pt-marker-pos` (`0%` to `100%`); range band span configured via `--pt-range-start` and `--pt-range-end`.
-- **Boundary Clamping & Rounded Corners**: Pin positioning automatically clamps to track corner radius (`inset-inline-start: clamp(var(--pt-progress-radius, 0px), var(--pt-marker-pos, var(--marker-pos, 0%)), calc(100% - var(--pt-progress-radius, 0px)))`), ensuring pins align cleanly within rounded and capsule tracks without overhanging curved ends at 0% or 100%.
+- **Boundary Clamping & Rounded Corners**: Pin positioning automatically clamps to track corner radius (`inset-inline-start: clamp(var(--pt-progress-radius, 0px), var(--pt-marker-pos, 0%), calc(100% - var(--pt-progress-radius, 0px)))`), ensuring pins align cleanly within rounded and capsule tracks without overhanging curved ends at 0% or 100%.
 - **Overflow Visibility**: Both `:where(.pt-meter, .pt-progress)` automatically apply `overflow: visible` when child markers or pins are present, preventing pins and labels from being clipped by the track container.
 - **Labels**: `.pt-meter-label` or `[data-label]` child elements aligned to the marker with `.pt-tabular-nums`.
 - **Boundary-Aligned Modifiers (`data-align` / `.pt-meter-mark--*`)**: Prevent label clipping and container overflow at track extremes (0% and 100%) without shifting the indicator pin:
