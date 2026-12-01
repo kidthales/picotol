@@ -3,6 +3,7 @@
 //   - css/ (6 bundles: full, core, layer; expanded + minified)
 //   - tokens/ (tokens.css, palettes.css, tol-qualitative.json)
 //   - sri.json
+//   - manifest.json
 //   - index.html (self-contained offline kitchen-sink showcase)
 //   - demo.js (offline kitchen-sink interactive script)
 import { execFileSync } from 'node:child_process';
@@ -342,6 +343,7 @@ export function packageAssets(opts = {}) {
     { archivePath: 'tokens/palettes.css', sourcePath: join(root, 'src', 'palettes.css') },
     { archivePath: 'tokens/tol-qualitative.json', sourcePath: join(root, 'data', 'tol-qualitative.json') },
     { archivePath: 'sri.json', sourcePath: join(targetDist, 'sri.json') },
+    { archivePath: 'manifest.json', sourcePath: join(targetDist, 'manifest.json') },
     { archivePath: 'index.html', sourcePath: join(targetDist, 'demo', 'index.html') },
     { archivePath: 'demo.js', sourcePath: join(targetDist, 'demo', 'demo.js') },
     { archivePath: 'LICENSE', sourcePath: join(root, 'LICENSE') },

@@ -163,6 +163,7 @@ describe("Packaging & npm Distribution Metadata", () => {
     assert.ok(paths.includes("dist/manifest.json"), "dist/manifest.json must be included");
     assert.ok(paths.includes("types/palette-data.d.ts"), "types/palette-data.d.ts must be included in tarball");
     assert.ok(paths.includes("types/sri.d.ts"), "types/sri.d.ts must be included in tarball");
+    assert.ok(paths.includes("types/manifest.d.ts"), "types/manifest.d.ts must be included in tarball");
 
     for (const p of paths) {
       assert.doesNotMatch(
@@ -173,7 +174,7 @@ describe("Packaging & npm Distribution Metadata", () => {
     }
   });
 
-  test("all 11 package.json subpath exports resolve to valid files", () => {
+  test("all 12 package.json subpath exports resolve to valid files", () => {
     const expectedExports = [
       ".",
       "./css",
@@ -185,8 +186,14 @@ describe("Packaging & npm Distribution Metadata", () => {
       "./palettes",
       "./palette-data",
       "./sri",
+      "./manifest",
       "./package.json",
     ];
+    assert.deepEqual(
+      Object.keys(pkg.exports).sort(),
+      [...expectedExports].sort(),
+      "package.json exports must expose strictly the 12 canonical subpaths"
+    );
     for (const exp of expectedExports) {
       assert.ok(pkg.exports[exp], `Missing export "${exp}" in package.json`);
       const targets =
@@ -200,7 +207,7 @@ describe("Packaging & npm Distribution Metadata", () => {
     }
   });
 
-  test("package.json export types are strictly scoped to JSON subpaths with dedicated definitions", () => {
+  test("package.json export types are strictly scoped to JSON subpaths and CSS subpaths expose style conditions", () => {
     assert.equal(pkg.types, undefined, "package.json must not expose ambient root 'types'");
     assert.ok(pkg.files.includes("types/"), "package.json 'files' must include 'types/'");
 
@@ -217,13 +224,25 @@ describe("Packaging & npm Distribution Metadata", () => {
 
     for (const subpath of cssSubpaths) {
       const entry = pkg.exports[subpath];
-      assert.ok(entry, `Subpath ${subpath} missing from package.json exports`);
-      const typesField = typeof entry === "object" ? entry.types : undefined;
+      assert.ok(entry && typeof entry === "object", `Subpath ${subpath} missing or non-object in package.json exports`);
+      const typesField = entry.types;
       assert.equal(
         typesField,
         undefined,
         `CSS subpath "${subpath}" exports must not define "types" condition`
       );
+      assert.ok(
+        typeof entry.style === "string" && entry.style.length > 0,
+        `CSS subpath "${subpath}" exports must define "style" condition`
+      );
+      assert.equal(
+        entry.style,
+        entry.default,
+        `CSS subpath "${subpath}" "style" condition must match "default" target`
+      );
+      const conditionKeys = Object.keys(entry);
+      assert.equal(conditionKeys[0], "style", `CSS subpath "${subpath}" must declare "style" before "default"`);
+      assert.equal(conditionKeys[conditionKeys.length - 1], "default", `CSS subpath "${subpath}" must declare "default" last`);
     }
 
     assert.equal(
@@ -236,11 +255,23 @@ describe("Packaging & npm Distribution Metadata", () => {
       "./types/sri.d.ts",
       'exports["./sri"] must define "types": "./types/sri.d.ts"'
     );
+    assert.equal(
+      pkg.exports["./manifest"]?.types,
+      "./types/manifest.d.ts",
+      'exports["./manifest"] must define "types": "./types/manifest.d.ts"'
+    );
+    assert.equal(
+      pkg.exports["./manifest"]?.default,
+      "./dist/manifest.json",
+      'exports["./manifest"] must define "default": "./dist/manifest.json"'
+    );
 
     const paletteDataTypesPath = path.join(ROOT, "types/palette-data.d.ts");
     const sriTypesPath = path.join(ROOT, "types/sri.d.ts");
+    const manifestTypesPath = path.join(ROOT, "types/manifest.d.ts");
     assert.ok(fs.existsSync(paletteDataTypesPath), "types/palette-data.d.ts does not exist on disk");
     assert.ok(fs.existsSync(sriTypesPath), "types/sri.d.ts does not exist on disk");
+    assert.ok(fs.existsSync(manifestTypesPath), "types/manifest.d.ts does not exist on disk");
 
     const paletteTypesContent = fs.readFileSync(paletteDataTypesPath, "utf8");
     assert.ok(paletteTypesContent.includes("export type TolSchemeId"), "must export TolSchemeId");
@@ -259,6 +290,12 @@ describe("Packaging & npm Distribution Metadata", () => {
     assert.ok(sriTypesContent.includes("export interface SriManifest"), "must export SriManifest");
     assert.ok(sriTypesContent.includes("export default manifest;"), "must export default manifest");
     assert.ok(!sriTypesContent.includes("export const package"), "must not declare reserved keyword export const package");
+
+    const manifestTypesContent = fs.readFileSync(manifestTypesPath, "utf8");
+    assert.ok(manifestTypesContent.includes("export type PicotolArtifactName"), "must export PicotolArtifactName");
+    assert.ok(manifestTypesContent.includes("export interface ArtifactRecord"), "must export ArtifactRecord");
+    assert.ok(manifestTypesContent.includes("export interface ArtifactManifest"), "must export ArtifactManifest");
+    assert.ok(manifestTypesContent.includes("export default manifest;"), "must export default manifest");
   });
 
   test("data/tol-qualitative.json schemes declare true kinds: prgn (diverging), ylorbr (sequential), and 8 qualitative", () => {
@@ -748,7 +785,7 @@ describe("Bundle Size, Compression Budgets, and Layered Builds", () => {
 
     const zipBuf = fs.readFileSync(zipPath);
     const parsedEntries = parsePkZipEntries(zipBuf);
-    assert.equal(parsedEntries.length, 14, "Zip bundle must contain exactly 14 entries");
+    assert.equal(parsedEntries.length, 15, "Zip bundle must contain exactly 15 entries");
 
     const expectedSources = [
       ["css/picotol.css", path.join(ROOT, "dist", "picotol.css")],
@@ -761,6 +798,7 @@ describe("Bundle Size, Compression Budgets, and Layered Builds", () => {
       ["tokens/palettes.css", path.join(ROOT, "src", "palettes.css")],
       ["tokens/tol-qualitative.json", path.join(ROOT, "data", "tol-qualitative.json")],
       ["sri.json", path.join(ROOT, "dist", "sri.json")],
+      ["manifest.json", path.join(ROOT, "dist", "manifest.json")],
       ["index.html", path.join(ROOT, "dist", "demo", "index.html")],
       ["demo.js", path.join(ROOT, "dist", "demo", "demo.js")],
       ["LICENSE", path.join(ROOT, "LICENSE")],
