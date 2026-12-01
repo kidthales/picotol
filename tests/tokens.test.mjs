@@ -1049,26 +1049,25 @@ describe("Architecture, Cascade Layers, and Token Scoping", () => {
 
     const distCss = getDistCss();
     const coreDistCss = getCoreCss();
-    for (const token of ["--pt-form-element-spacing-vertical", "--pt-form-element-spacing-horizontal"]) {
-      assert.ok(!distCss.includes(`${token}:`), `dist/picotol.css must NOT declare ${token}`);
-      assert.ok(!coreDistCss.includes(`${token}:`), `dist/picotol.core.css must NOT declare ${token}`);
+    for (const token of deprecatedTokens) {
+      assert.ok(!distCss.includes(token), `dist/picotol.css must NOT reference ${token}`);
+      assert.ok(!coreDistCss.includes(token), `dist/picotol.core.css must NOT reference ${token}`);
     }
-    assert.ok(!coreDistCss.includes("--pt-btn-padding-block:"), "dist/picotol.core.css must NOT declare --pt-btn-padding-block");
 
     assert.match(
       formsCss,
-      /padding:\s*var\(--pt-form-element-spacing-vertical,\s*var\(--pt-form-y\)\)\s*var\(--pt-form-element-spacing-horizontal,\s*var\(--pt-form-x\)\)/,
-      "forms.css must consume spacing tokens with fallback to base tokens (--pt-form-y, --pt-form-x)"
+      /padding:\s*var\(--pt-form-y\)\s*var\(--pt-form-x\)/,
+      "forms.css must consume base spacing tokens (--pt-form-y, --pt-form-x) directly"
     );
     assert.match(
       contentCss,
-      /padding:\s*var\(--pt-btn-padding-block,\s*var\(--pt-form-y\)\)\s*var\(--pt-form-x\)/,
-      "content.css button padding must consume --pt-btn-padding-block with fallback to var(--pt-form-y)"
+      /padding:\s*var\(--pt-form-y\)\s*var\(--pt-form-x\)/,
+      "content.css button padding must consume base tokens (--pt-form-y, --pt-form-x) directly"
     );
     assert.match(
       compCss,
-      /padding-block:\s*var\(--pt-btn-padding-block,\s*var\(--pt-form-y\)\)/,
-      "components.css must consume --pt-btn-padding-block with fallback to var(--pt-form-y)"
+      /padding-block:\s*1px/,
+      "components.css compact copy-pill/chip must set padding-block: 1px directly without --pt-btn-padding-block"
     );
 
     const badSnippet1 = "button { padding: var(--pt-btn-padding-block); }";
