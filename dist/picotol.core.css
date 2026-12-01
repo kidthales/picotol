@@ -1,7 +1,7 @@
 /*! @kidthales/picotol v1.0.0-alpha.1 | MIT | Paul Tol colours (BSD-3) | Pico CSS v2.1.1 (MIT) */
 @layer picotol.tokens, picotol.reset, picotol.base, picotol.components, picotol.utilities;
 @layer picotol.tokens {
-  :root, :host, [data-accent="blue"] {
+  :root, :host, [data-accent="blue"], :host([data-accent="blue"]) {
     --pt-p1: #ace;
     --pt-p2: #7ad;
     --pt-p3: #47a;
@@ -63,22 +63,22 @@
     --pt-status-info-bg: color-mix(in srgb, var(--pt-status-info-border) 8%, transparent);
   }
 
-  :root, :host, :where([data-accent]) {
+  :root, :host, :where([data-accent]), :host([data-accent]) {
     --pt-primary: light-dark(var(--pt-p4), var(--pt-p2));
     --pt-primary-hover: light-dark(var(--pt-p5), var(--pt-p1));
     --pt-primary-bg: light-dark(var(--pt-p1), var(--pt-p4));
     --pt-primary-hover-bg: light-dark(var(--pt-p2), var(--pt-p3));
   }
 
-  [data-theme="light"] {
+  [data-theme="light"], :host([data-theme="light"]) {
     color-scheme: light;
   }
 
-  [data-theme="dark"] {
+  [data-theme="dark"], :host([data-theme="dark"]) {
     color-scheme: dark;
   }
 
-  [data-accent="cyan"] {
+  [data-accent="cyan"], :host([data-accent="cyan"]) {
     --pt-p1: #cef;
     --pt-p2: #9df;
     --pt-p3: #07b;
@@ -86,7 +86,7 @@
     --pt-p5: #048;
   }
 
-  [data-accent="purple"] {
+  [data-accent="purple"], :host([data-accent="purple"]) {
     --pt-p1: #e7d4e8;
     --pt-p2: #c2a5cf;
     --pt-p3: #a49;
@@ -94,7 +94,7 @@
     --pt-p5: #328;
   }
 
-  [data-accent="magenta"] {
+  [data-accent="magenta"], :host([data-accent="magenta"]) {
     --pt-p1: #ebd;
     --pt-p2: #fab;
     --pt-p3: #b48;
@@ -102,7 +102,7 @@
     --pt-p5: #825;
   }
 
-  [data-density="compact"], .pt-compact {
+  :host([data-density="compact"]), :host(.pt-compact), [data-density="compact"], .pt-compact {
     --pt-spacing: .5rem;
     --pt-card-padding: .5rem;
     --pt-form-y: .25rem;
@@ -114,7 +114,7 @@
     font-size: clamp(.85rem, .8rem + .3vw, .95rem);
   }
 
-  [data-density="tight"], .pt-tight {
+  :host([data-density="tight"]), :host(.pt-tight), [data-density="tight"], .pt-tight {
     --pt-spacing: .25rem;
     --pt-card-padding: .25rem;
     --pt-form-y: .125rem;
@@ -158,7 +158,7 @@
 }
 
 @layer picotol.base {
-  :root, :host, :where([data-theme]) {
+  :root, :host, :host([data-theme]), :where([data-theme]) {
     background: var(--pt-bg);
     color: var(--pt-color);
     font-family: var(--pt-font-sans);
@@ -191,7 +191,7 @@
   }
 
   @media print {
-    :root {
+    :host, :root {
       color-scheme: light;
       --pt-bg: #fff;
       --pt-color: #000;

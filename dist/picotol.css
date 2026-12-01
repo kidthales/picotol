@@ -1,7 +1,7 @@
 /*! @kidthales/picotol v1.0.0-alpha.1 | MIT | Paul Tol colours (BSD-3) | Pico CSS v2.1.1 (MIT) */
 @layer picotol.tokens, picotol.reset, picotol.base, picotol.components, picotol.utilities;
 @layer picotol.tokens {
-  :root, :host, [data-accent="blue"] {
+  :root, :host, [data-accent="blue"], :host([data-accent="blue"]) {
     --pt-p1: #ace;
     --pt-p2: #7ad;
     --pt-p3: #47a;
@@ -63,22 +63,22 @@
     --pt-status-info-bg: color-mix(in srgb, var(--pt-status-info-border) 8%, transparent);
   }
 
-  :root, :host, :where([data-accent]) {
+  :root, :host, :where([data-accent]), :host([data-accent]) {
     --pt-primary: light-dark(var(--pt-p4), var(--pt-p2));
     --pt-primary-hover: light-dark(var(--pt-p5), var(--pt-p1));
     --pt-primary-bg: light-dark(var(--pt-p1), var(--pt-p4));
     --pt-primary-hover-bg: light-dark(var(--pt-p2), var(--pt-p3));
   }
 
-  [data-theme="light"] {
+  [data-theme="light"], :host([data-theme="light"]) {
     color-scheme: light;
   }
 
-  [data-theme="dark"] {
+  [data-theme="dark"], :host([data-theme="dark"]) {
     color-scheme: dark;
   }
 
-  [data-accent="cyan"] {
+  [data-accent="cyan"], :host([data-accent="cyan"]) {
     --pt-p1: #cef;
     --pt-p2: #9df;
     --pt-p3: #07b;
@@ -86,7 +86,7 @@
     --pt-p5: #048;
   }
 
-  [data-accent="purple"] {
+  [data-accent="purple"], :host([data-accent="purple"]) {
     --pt-p1: #e7d4e8;
     --pt-p2: #c2a5cf;
     --pt-p3: #a49;
@@ -94,7 +94,7 @@
     --pt-p5: #328;
   }
 
-  [data-accent="magenta"] {
+  [data-accent="magenta"], :host([data-accent="magenta"]) {
     --pt-p1: #ebd;
     --pt-p2: #fab;
     --pt-p3: #b48;
@@ -102,7 +102,7 @@
     --pt-p5: #825;
   }
 
-  [data-density="compact"], .pt-compact {
+  :host([data-density="compact"]), :host(.pt-compact), [data-density="compact"], .pt-compact {
     --pt-spacing: .5rem;
     --pt-card-padding: .5rem;
     --pt-form-y: .25rem;
@@ -114,7 +114,7 @@
     font-size: clamp(.85rem, .8rem + .3vw, .95rem);
   }
 
-  [data-density="tight"], .pt-tight {
+  :host([data-density="tight"]), :host(.pt-tight), [data-density="tight"], .pt-tight {
     --pt-spacing: .25rem;
     --pt-card-padding: .25rem;
     --pt-form-y: .125rem;
@@ -158,7 +158,7 @@
 }
 
 @layer picotol.base {
-  :root, :host, :where([data-theme]) {
+  :root, :host, :host([data-theme]), :where([data-theme]) {
     background: var(--pt-bg);
     color: var(--pt-color);
     font-family: var(--pt-font-sans);
@@ -191,7 +191,7 @@
   }
 
   @media print {
-    :root {
+    :host, :root {
       color-scheme: light;
       --pt-bg: #fff;
       --pt-color: #000;
@@ -714,7 +714,7 @@
       margin-bottom: 0;
     }
 
-    :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) & {
+    :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) &, :host([data-density="compact"]) &, :host(.pt-compact) &, :host([data-density="tight"]) &, :host(.pt-tight) & {
       margin-bottom: 0;
     }
 
@@ -1214,23 +1214,28 @@
     --pt-meter-mark-z: 3;
   }
 
-  :where([data-density="compact"], .pt-compact) :where(progress, .pt-progress, [role="progressbar"], .pt-meter) {
+  :where([data-density="compact"], .pt-compact) :where(progress, .pt-progress, [role="progressbar"], .pt-meter), :host([data-density="compact"]) :where(progress, .pt-progress, [role="progressbar"], .pt-meter), :host(.pt-compact) :where(progress, .pt-progress, [role="progressbar"], .pt-meter) {
     --pt-progress-height: .375rem;
   }
 
-  :is(.pt-progress-ok, [data-status="ok"]) {
-    --pt-progress-fill: var(--pt-valid);
-    --pt-marker-color: var(--pt-valid);
+  .pt-progress-ok, progress[data-status="ok"], .pt-progress[data-status="ok"], [role="progressbar"][data-status="ok"], .pt-meter[data-status="ok"] {
+    --pt-progress-fill: var(--pt-status-ok-fg);
+    --pt-marker-color: var(--pt-status-ok-fg);
   }
 
-  :is(.pt-progress-warning, [data-status="warning"]) {
-    --pt-progress-fill: var(--pt-warning);
-    --pt-marker-color: var(--pt-warning);
+  .pt-progress-info, progress[data-status="info"], .pt-progress[data-status="info"], [role="progressbar"][data-status="info"], .pt-meter[data-status="info"] {
+    --pt-progress-fill: var(--pt-status-info-fg);
+    --pt-marker-color: var(--pt-status-info-fg);
   }
 
-  :is(.pt-progress-critical, [data-status="critical"]) {
-    --pt-progress-fill: var(--pt-invalid);
-    --pt-marker-color: var(--pt-invalid);
+  .pt-progress-warning, progress[data-status="warning"], .pt-progress[data-status="warning"], [role="progressbar"][data-status="warning"], .pt-meter[data-status="warning"] {
+    --pt-progress-fill: var(--pt-status-warning-fg);
+    --pt-marker-color: var(--pt-status-warning-fg);
+  }
+
+  .pt-progress-critical, progress[data-status="critical"], .pt-progress[data-status="critical"], [role="progressbar"][data-status="critical"], .pt-meter[data-status="critical"] {
+    --pt-progress-fill: var(--pt-status-critical-fg);
+    --pt-marker-color: var(--pt-status-critical-fg);
   }
 
   progress {
@@ -1609,14 +1614,9 @@
       --pt-icon-color: var(--pt-primary);
     }
 
-    &:is([role="alert"], .pt-invalid) {
+    &.pt-invalid {
       border-color: var(--pt-invalid);
       --pt-icon-color: var(--pt-invalid);
-    }
-
-    &.pt-warning {
-      border-color: var(--pt-warning);
-      --pt-icon-color: var(--pt-warning);
     }
 
     &.pt-valid {
@@ -1694,20 +1694,20 @@
       background-color: var(--pt-muted-border);
     }
 
-    &.pt-dot--ok {
+    &:is(.pt-dot--ok, [data-status="ok"]) {
       background-color: var(--pt-status-ok-fg);
       box-shadow: 0 0 0 2px var(--pt-status-ok-bg);
     }
 
-    &.pt-dot--warning {
+    &:is(.pt-dot--warning, [data-status="warning"]) {
       background-color: var(--pt-status-warning-fg);
     }
 
-    &.pt-dot--critical {
+    &:is(.pt-dot--critical, [data-status="critical"]) {
       background-color: var(--pt-status-critical-fg);
     }
 
-    &.pt-dot--info {
+    &:is(.pt-dot--info, [data-status="info"]) {
       background-color: var(--pt-status-info-fg);
     }
 
@@ -1744,7 +1744,7 @@
     text-decoration: none;
     display: inline-flex;
 
-    :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) & {
+    :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) &, :host([data-density="compact"]) &, :host(.pt-compact) &, :host([data-density="tight"]) &, :host(.pt-tight) & {
       padding-block: 1px;
     }
 
@@ -2003,22 +2003,22 @@
       color: var(--pt-color);
     }
 
-    &:is(.pt-callout-ok, .pt-ok) {
+    &:is(.pt-callout-ok, .pt-ok, [data-status="ok"]) {
       --pt-callout-border: var(--pt-status-ok-border);
       --pt-callout-bg: var(--pt-status-ok-bg);
     }
 
-    &:is(.pt-callout-critical, .pt-critical) {
+    &:is(.pt-callout-critical, .pt-critical, [data-status="critical"]) {
       --pt-callout-border: var(--pt-status-critical-border);
       --pt-callout-bg: var(--pt-status-critical-bg);
     }
 
-    &:is(.pt-callout-warning, .pt-warning) {
+    &:is(.pt-callout-warning, .pt-warning, [data-status="warning"]) {
       --pt-callout-border: var(--pt-status-warning-border);
       --pt-callout-bg: var(--pt-status-warning-bg);
     }
 
-    &:is(.pt-callout-info, .pt-info, .pt-primary) {
+    &:is(.pt-callout-info, .pt-info, .pt-primary, [data-status="info"]) {
       --pt-callout-border: var(--pt-status-info-border);
       --pt-callout-bg: var(--pt-status-info-bg);
     }

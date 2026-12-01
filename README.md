@@ -124,7 +124,7 @@ if ($hash -ne $exp) { throw "SHA256 mismatch" }
 When serving from CDNs, assert SRI digests from `dist/sri.json`:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-alpha.1/dist/picotol.min.css" integrity="sha384-WIMuRtkOOyzYW6JNpaswwCeKmqAy2fv3CGp4a4F/pxq3Er5ipj//QNMBOa9XgFhb" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-alpha.1/dist/picotol.min.css" integrity="sha384-SAnJWX8NJV/+WEfHI59VORLMnmOLlTO298Q8E075DwvOQtTp9nU0cTYM8ALZP0Qq" crossorigin="anonymous" />
 ```
 
 ---
@@ -166,7 +166,7 @@ import "@kidthales/picotol/palettes";
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="stylesheet" href="https://unpkg.com/@kidthales/picotol@1.0.0-alpha.1/dist/picotol.min.css" integrity="sha384-WIMuRtkOOyzYW6JNpaswwCeKmqAy2fv3CGp4a4F/pxq3Er5ipj//QNMBOa9XgFhb" crossorigin="anonymous" />
+    <link rel="stylesheet" href="https://unpkg.com/@kidthales/picotol@1.0.0-alpha.1/dist/picotol.min.css" integrity="sha384-SAnJWX8NJV/+WEfHI59VORLMnmOLlTO298Q8E075DwvOQtTp9nU0cTYM8ALZP0Qq" crossorigin="anonymous" />
     <title>Semantic HTML with Accessible Design Tokens</title>
   </head>
   <body class="pt-app">
@@ -367,7 +367,7 @@ Downstream consumers can hook directly into specific sublayers without battling 
 <style>
   @layer picotol, app-theme, app-components, app-utilities;
 </style>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-alpha.1/dist/picotol.layer.min.css" integrity="sha384-WIMuRtkOOyzYW6JNpaswwCeKmqAy2fv3CGp4a4F/pxq3Er5ipj//QNMBOa9XgFhb" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-alpha.1/dist/picotol.layer.min.css" integrity="sha384-SAnJWX8NJV/+WEfHI59VORLMnmOLlTO298Q8E075DwvOQtTp9nU0cTYM8ALZP0Qq" crossorigin="anonymous" />
 <link rel="stylesheet" href="/css/theme.css" layer="app-theme" />
 <link rel="stylesheet" href="/css/components.css" layer="app-components" />
 <link rel="stylesheet" href="/css/utilities.css" layer="app-utilities" />
@@ -840,7 +840,7 @@ For narrow IDE corridors ($\le 360\text{px}$) and compact viewports, equal-fill 
   - `data-align="center"` or `.pt-meter-mark--center`: Explicitly resets to centered default (`transform: translateX(-50%)`).
   - **Pin Centering Invariant**: The marker pin (`&::before`) remains strictly centered (`transform: translateX(-50%)`) at the target percentage tick.
 - **Tokenized Stacking Layers**: Sub-primitives stack predictably via tokenized z-index layers: `--pt-meter-range-z: 1` (`.pt-meter-range`), `--pt-meter-fill-z: 2` (`.pt-meter-fill`), and `--pt-meter-mark-z: 3` (`.pt-meter-mark`, `.pt-meter-label`, `.pt-gauge-marker`).
-- **Status Modifiers**: Progress containers and meters support canonical status modifiers (`.pt-progress-ok`, `.pt-progress-warning`, `.pt-progress-critical`, or `[data-status="ok|warning|critical"]`).
+- **Status Modifiers**: Progress containers and meters support canonical status modifiers (`.pt-progress-ok`, `.pt-progress-info`, `.pt-progress-warning`, `.pt-progress-critical`, or `[data-status="ok|info|warning|critical"]`).
 
 ```html
 <div class="pt-meter">
