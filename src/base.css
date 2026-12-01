@@ -17,7 +17,7 @@
 }
 
 @layer picotol.base {
-  :root, :host, :where([data-theme]) {
+  :root, :host, :host([data-theme]), :where([data-theme]) {
     background: var(--pt-bg);
     color: var(--pt-color);
     font-family: var(--pt-font-sans);
@@ -50,7 +50,7 @@
   }
 
   @media print {
-    :root {
+    :host, :root {
       color-scheme: light;
       --pt-bg: #fff;
       --pt-color: #000;

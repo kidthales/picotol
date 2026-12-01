@@ -1,6 +1,6 @@
 @layer picotol.tokens, picotol.reset, picotol.base, picotol.components, picotol.utilities;
 @layer picotol.tokens {
-  :root, :host, [data-accent="blue"] {
+  :root, :host, [data-accent="blue"], :host([data-accent="blue"]) {
     --pt-p1: #AACCEE; --pt-p2: #77AADD; --pt-p3: #4477AA; --pt-p4: #2255AA; --pt-p5: #004488;
   }
   :root, :host {
@@ -58,24 +58,24 @@
     --pt-status-info-border: var(--pt-status-info-fg);
     --pt-status-info-bg: color-mix(in srgb, var(--pt-status-info-border) 8%, transparent);
   }
-  :root, :host, :where([data-accent]) {
+  :root, :host, :where([data-accent]), :host([data-accent]) {
     --pt-primary: light-dark(var(--pt-p4), var(--pt-p2));
     --pt-primary-hover: light-dark(var(--pt-p5), var(--pt-p1));
     --pt-primary-bg: light-dark(var(--pt-p1), var(--pt-p4));
     --pt-primary-hover-bg: light-dark(var(--pt-p2), var(--pt-p3));
   }
-  [data-theme="light"] { color-scheme: light; }
-  [data-theme="dark"] { color-scheme: dark; }
-  [data-accent="cyan"] {
+  [data-theme="light"], :host([data-theme="light"]) { color-scheme: light; }
+  [data-theme="dark"], :host([data-theme="dark"]) { color-scheme: dark; }
+  [data-accent="cyan"], :host([data-accent="cyan"]) {
     --pt-p1: #CCEEFF; --pt-p2: #99DDFF; --pt-p3: #0077BB; --pt-p4: #117788; --pt-p5: #004488;
   }
-  [data-accent="purple"] {
+  [data-accent="purple"], :host([data-accent="purple"]) {
     --pt-p1: #E7D4E8; --pt-p2: #C2A5CF; --pt-p3: #AA4499; --pt-p4: #762A83; --pt-p5: #332288;
   }
-  [data-accent="magenta"] {
+  [data-accent="magenta"], :host([data-accent="magenta"]) {
     --pt-p1: #EEBBDD; --pt-p2: #FFAABB; --pt-p3: #BB4488; --pt-p4: #993366; --pt-p5: #882255;
   }
-  [data-density="compact"], .pt-compact {
+  :host([data-density="compact"]), :host(.pt-compact), [data-density="compact"], .pt-compact {
     --pt-spacing: 0.5rem;
     --pt-card-padding: 0.5rem;
     --pt-form-y: 0.25rem;
@@ -86,7 +86,7 @@
     --pt-line-height: 1.35;
     font-size: clamp(0.85rem, 0.8rem + 0.3vw, 0.95rem);
   }
-  [data-density="tight"], .pt-tight {
+  :host([data-density="tight"]), :host(.pt-tight), [data-density="tight"], .pt-tight {
     --pt-spacing: 0.25rem;
     --pt-card-padding: 0.25rem;
     --pt-form-y: 0.125rem;

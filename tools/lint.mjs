@@ -84,12 +84,16 @@ export const DEPRECATED_CUSTOM_PROPERTIES = new Set([
 
 export function extractClassesFromAst(selectors, set = new Set()) {
   if (!selectors) return set;
-  for (const sel of selectors) {
-    for (const comp of sel) {
-      if (comp.type === 'class') {
-        set.add(comp.name);
-      } else if (comp.selectors) {
-        extractClassesFromAst(comp.selectors, set);
+  for (const item of selectors) {
+    if (Array.isArray(item)) {
+      extractClassesFromAst(item, set);
+    } else if (item && typeof item === 'object') {
+      if (item.type === 'class') {
+        set.add(item.name);
+      } else if (item.selectors) {
+        extractClassesFromAst(item.selectors, set);
+      } else if (item.selector) {
+        extractClassesFromAst(item.selector, set);
       }
     }
   }

@@ -18,7 +18,11 @@
       margin-bottom: 0;
     }
 
-    :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) & {
+    :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) &,
+    :host([data-density="compact"]) &,
+    :host(.pt-compact) &,
+    :host([data-density="tight"]) &,
+    :host(.pt-tight) & {
       margin-bottom: 0;
     }
 
@@ -492,7 +496,9 @@
     --pt-meter-mark-z: 3;
   }
 
-  :where([data-density="compact"], .pt-compact) :where(progress, .pt-progress, [role="progressbar"], .pt-meter) {
+  :where([data-density="compact"], .pt-compact) :where(progress, .pt-progress, [role="progressbar"], .pt-meter),
+  :host([data-density="compact"]) :where(progress, .pt-progress, [role="progressbar"], .pt-meter),
+  :host(.pt-compact) :where(progress, .pt-progress, [role="progressbar"], .pt-meter) {
     --pt-progress-height: 0.375rem;
   }
 
@@ -1004,7 +1010,11 @@
     text-decoration: none;
     transition: background-color var(--pt-transition), border-color var(--pt-transition);
 
-    :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) & {
+    :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) &,
+    :host([data-density="compact"]) &,
+    :host(.pt-compact) &,
+    :host([data-density="tight"]) &,
+    :host(.pt-tight) & {
       padding-block: 1px;
     }
 
