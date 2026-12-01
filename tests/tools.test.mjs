@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import * as lintModule from '../tools/lint.mjs';
 import {
   isTransparentHex,
   CSS_NAMED_COLORS,
@@ -20,7 +21,7 @@ import {
   stripCssCommentsAndStrings,
   lintClassNamingConventions,
   lintDeprecatedSelectorAnnotations,
-  DEPRECATED_CUSTOM_PROPERTY_ALLOWLIST,
+  DEPRECATED_CUSTOM_PROPERTIES,
 } from '../tools/lint.mjs';
 import {
   expandHex,
@@ -340,8 +341,27 @@ test('tools/lint.mjs: fixture tests for lintCssSnippet and runLint', () => {
   const ptMarkerPosHookCss = `.pt-btn { left: var(--pt-marker-pos, 0%); }`;
   assert.deepEqual(lintBundledCss(ptMarkerPosHookCss, 'fixtures/pt-marker.css'), []);
 
-  // Canonical class prefix & removal of deprecated alias allowlist (Issue #214, #275)
-  assert.ok(!DEPRECATED_CUSTOM_PROPERTY_ALLOWLIST.has('--marker-pos'));
+  // Canonical class prefix & retirement of deprecated allowlists / derived token fallbacks (Issue #214, #275, #293)
+  assert.equal('DEPRECATED_CUSTOM_PROPERTY_ALLOWLIST' in lintModule, false);
+  assert.equal('DERIVED_TOKENS' in lintModule, false);
+  assert.equal('lintDerivedTokenFallbacks' in lintModule, false);
+  for (const prop of [
+    '--pt-form-element-spacing-vertical',
+    '--pt-form-element-spacing-horizontal',
+    '--pt-btn-padding-block',
+    '--marker-pos',
+  ]) {
+    assert.ok(DEPRECATED_CUSTOM_PROPERTIES.has(prop), `${prop} must be in DEPRECATED_CUSTOM_PROPERTIES`);
+    assert.deepEqual(
+      lintBundledCss(`.pt-btn { --pt-form-y: 0.5rem; padding: var(${prop}, var(--pt-form-y)); }`, 'fixtures/retired-fallback.css'),
+      [`[fixtures/retired-fallback.css] Undefined CSS custom property referenced: ${prop}`]
+    );
+    assert.ok(
+      lintCssSnippet(`/* @deprecated */\n.pt-btn { --pt-form-y: 0.5rem; padding: var(${prop}, var(--pt-form-y)); }`, 'src/components.css')
+        .some((e) => e.includes(prop)),
+      `lintCssSnippet must fail closed on ${prop} even with fallback and @deprecated`
+    );
+  }
 
   const badPrefixCss = `.pt-valid-class { color: #4477AA; } .unprefixed-bogus { color: #4477AA; } .card { color: #4477AA; }`;
   const prefixErrors = lintClassNamingConventions(badPrefixCss, 'src/components.css');
@@ -351,28 +371,48 @@ test('tools/lint.mjs: fixture tests for lintCssSnippet and runLint', () => {
   ]);
   assert.deepEqual(lintClassNamingConventions(badPrefixCss, 'fixtures/other.css'), []);
 
-  // Deprecated status & dot selector annotation gate validation (ADR 0001 §3, Issue #208)
+  // Deprecated status & dot selector fail-closed gate (Issue #208, #227, #293)
   const unannotatedStatusCss = `.pt-progress-success { color: #4477AA; }`;
   assert.deepEqual(
     lintDeprecatedSelectorAnnotations(unannotatedStatusCss, 'src/components.css'),
-    ['[src/components.css:1] Deprecated selector containing status vocabulary/dot primitive lacks /* @deprecated */ comment: ".pt-progress-success { color: #4477AA; }"']
+    ['[src/components.css:1] Deprecated v0.5/v0.6 selector is forbidden (even with @deprecated annotation): ".pt-progress-success { color: #4477AA; }"']
   );
   const annotatedStatusCss = `/* @deprecated: removed in v0.7.0 */\n.pt-progress-success { color: #4477AA; }`;
-  assert.deepEqual(lintDeprecatedSelectorAnnotations(annotatedStatusCss, 'src/components.css'), []);
+  assert.deepEqual(
+    lintDeprecatedSelectorAnnotations(annotatedStatusCss, 'src/components.css'),
+    ['[src/components.css:2] Deprecated v0.5/v0.6 selector is forbidden (even with @deprecated annotation): ".pt-progress-success { color: #4477AA; }"']
+  );
+  const inlineAnnotatedStatusCss = `/* @deprecated */ .pt-callout-danger { color: #4477AA; } /* trailing */`;
+  assert.deepEqual(
+    lintDeprecatedSelectorAnnotations(inlineAnnotatedStatusCss, 'src/components.css'),
+    ['[src/components.css:1] Deprecated v0.5/v0.6 selector is forbidden (even with @deprecated annotation): ".pt-callout-danger { color: #4477AA; }"']
+  );
 
-  // Deprecated backlog & no-status annotation gate validation (Issue #227)
-  const unannotatedBacklogCss = `[data-status="backlog"] { color: #4477AA; }`;
-  assert.deepEqual(
-    lintDeprecatedSelectorAnnotations(unannotatedBacklogCss, 'src/components.css'),
-    ['[src/components.css:1] Deprecated selector containing status vocabulary/dot primitive lacks /* @deprecated */ comment: "[data-status="backlog"] { color: #4477AA; }"']
-  );
-  const unannotatedNoStatusCss = `[data-status="no-status"] { color: #4477AA; }`;
-  assert.deepEqual(
-    lintDeprecatedSelectorAnnotations(unannotatedNoStatusCss, 'src/components.css'),
-    ['[src/components.css:1] Deprecated selector containing status vocabulary/dot primitive lacks /* @deprecated */ comment: "[data-status="no-status"] { color: #4477AA; }"']
-  );
-  const annotatedBacklogCss = `/* @deprecated: removed in v0.7.0 */\n[data-status="backlog"] { color: #4477AA; }`;
-  assert.deepEqual(lintDeprecatedSelectorAnnotations(annotatedBacklogCss, 'src/components.css'), []);
+  for (const deprecatedSel of [
+    '.status-dot { color: #4477AA; }',
+    '.pt-status-dot-critical { color: #4477AA; }',
+    '.pt-dot--danger { color: #4477AA; }',
+    '.pt-pulse { color: #4477AA; }',
+    '.pulse { color: #4477AA; }',
+    '[data-status="backlog"] { color: #4477AA; }',
+    '[data-status="no-status"] { color: #4477AA; }',
+    '[data-status="valid"] { color: #4477AA; }',
+    '[data-status="invalid"] { color: #4477AA; }',
+  ]) {
+    const annotated = `/* @deprecated: removed in v0.7.0 */\n${deprecatedSel}`;
+    assert.ok(
+      lintDeprecatedSelectorAnnotations(annotated, 'src/components.css').length > 0,
+      `Must fail closed even with @deprecated for: ${deprecatedSel}`
+    );
+    assert.ok(
+      lintCssSnippet(annotated, 'src/components.css').some((e) => e.includes('Deprecated v0.5/v0.6 selector')),
+      `lintCssSnippet must fail closed even with @deprecated for: ${deprecatedSel}`
+    );
+  }
+
+  // Comments mentioning deprecated selectors must not trigger false positives
+  const commentOnlyCss = `/* Legacy .status-dot and [data-status="backlog"] were removed in v0.7.0 */\n.pt-dot { color: #4477AA; }\n@keyframes pt-pulse { from { opacity: 1; } to { opacity: 0.5; } }`;
+  assert.deepEqual(lintDeprecatedSelectorAnnotations(commentOnlyCss, 'src/components.css'), []);
 
   const incompleteDistCss = `:focus-visible { outline: 2px solid #4477AA; } .pt-skip-to-content {} .pt-sr-only {}`;
   const distRuleErrors = lintDistAccessibilityRules(incompleteDistCss, 'fixtures/dist.css');
