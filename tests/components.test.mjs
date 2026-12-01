@@ -978,184 +978,197 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
   );
 });
 
-  test("4-primitive [data-status] parity, scoped .pt-progress rules, and purged [role=alert] / shadowed .pt-warning (Issue #294)", () => {
-    const compCss = getSrcComponentsCss();
-    const baseCss = getSrcBaseCss();
-    const formsCss = getSrcFormsCss();
+  test("4-primitive [data-status] declaration bindings and .pt-meter container cascade (Issue #294)", () => {
+    // Authoritative [role="alert"] purge, exact [data-status] selector set, and core-bundle
+    // isolation live in tests/a11y.test.mjs. This test verifies declaration bindings and the
+    // computed cascade for the documented .pt-meter > .pt-progress container pattern.
     const fullCss = getDistCss();
     const fullMin = getDistMinCss();
-    const coreCss = getCoreCss();
-    const coreMin = getCoreMinCss();
-    const layerCss = getLayerCss();
-    const layerMin = getLayerMinCss();
-
     const statuses = ["ok", "info", "warning", "critical"];
 
-    // 1. Structural parity across all 4 status primitives in source and compiled full/layer CSS
-    for (const [name, css, expectedValidSel, expectedInvalidSel] of [
-      ["src/components.css", compCss, "&:is(.pt-valid)", "&:is(.pt-invalid)"],
-      ["dist/picotol.css", fullCss, "&.pt-valid", "&.pt-invalid"],
-      ["dist/picotol.layer.css", layerCss, "&.pt-valid", "&.pt-invalid"],
-    ]) {
-      const componentsBlock = extractLayerBlock(css, "components");
-      assert.ok(componentsBlock, `${name} must define @layer picotol.components`);
-      const parsed = parseCssBlock(componentsBlock);
+    const componentsBlock = extractLayerBlock(fullCss, "components");
+    assert.ok(componentsBlock, "dist/picotol.css must define @layer picotol.components");
+    const parsed = parseCssBlock(componentsBlock);
 
-      // Callout parity (.pt-callout)
-      const calloutRule = parsed.rules.find((r) => r.selector === ":where(.pt-callout)");
-      assert.ok(calloutRule, `${name} must define :where(.pt-callout)`);
-      for (const status of statuses) {
-        const statusChild = calloutRule.rules.find((r) => r.selector.includes(`[data-status="${status}"]`));
-        assert.ok(statusChild, `${name}: .pt-callout must nest [data-status="${status}"]`);
-        assert.equal(
-          statusChild.declarations["--pt-callout-border"],
-          `var(--pt-status-${status}-border)`,
-          `${name}: .pt-callout[data-status="${status}"] must bind --pt-callout-border`
-        );
-        assert.equal(
-          statusChild.declarations["--pt-callout-bg"],
-          `var(--pt-status-${status}-bg)`,
-          `${name}: .pt-callout[data-status="${status}"] must bind --pt-callout-bg`
-        );
+    // 1. Callout declarations (.pt-callout)
+    const calloutRule = parsed.rules.find((r) => r.selector === ":where(.pt-callout)");
+    assert.ok(calloutRule, "dist/picotol.css must define :where(.pt-callout)");
+    for (const status of statuses) {
+      const statusChild = calloutRule.rules.find((r) => r.selector.includes(`[data-status="${status}"]`));
+      assert.ok(statusChild, `.pt-callout must nest [data-status="${status}"]`);
+      assert.equal(statusChild.declarations["--pt-callout-border"], `var(--pt-status-${status}-border)`);
+      assert.equal(statusChild.declarations["--pt-callout-bg"], `var(--pt-status-${status}-bg)`);
+    }
+
+    // 2. Dot declarations (.pt-dot)
+    const dotRule = parsed.rules.find((r) => r.selector === ":where(.pt-dot)");
+    assert.ok(dotRule, "dist/picotol.css must define :where(.pt-dot)");
+    for (const status of statuses) {
+      const statusChild = dotRule.rules.find(
+        (r) => r.selector.includes(`.pt-dot--${status}`) && r.selector.includes(`[data-status="${status}"]`)
+      );
+      assert.ok(statusChild, `.pt-dot must pair .pt-dot--${status} and [data-status="${status}"]`);
+      assert.equal(statusChild.declarations["background-color"], `var(--pt-status-${status}-fg)`);
+      if (status === "ok") {
+        assert.equal(statusChild.declarations["box-shadow"], "0 0 0 2px var(--pt-status-ok-bg)");
       }
+    }
+    const neutralDotRule = dotRule.rules.find(
+      (r) => r.selector.includes('[data-status="idle"]') && r.selector.includes('[data-status="neutral"]')
+    );
+    assert.ok(neutralDotRule, '.pt-dot must support [data-status="idle"] and [data-status="neutral"]');
+    assert.equal(neutralDotRule.declarations["background-color"], "var(--pt-muted-border)");
 
-      // Dot parity (.pt-dot)
-      const dotRule = parsed.rules.find((r) => r.selector === ":where(.pt-dot)");
-      assert.ok(dotRule, `${name} must define :where(.pt-dot)`);
-      for (const status of statuses) {
-        const statusChild = dotRule.rules.find(
-          (r) => r.selector.includes(`.pt-dot--${status}`) && r.selector.includes(`[data-status="${status}"]`)
-        );
-        assert.ok(statusChild, `${name}: .pt-dot must pair .pt-dot--${status} and [data-status="${status}"]`);
-        assert.equal(
-          statusChild.declarations["background-color"],
-          `var(--pt-status-${status}-fg)`,
-          `${name}: .pt-dot[data-status="${status}"] must bind background-color to --pt-status-${status}-fg`
-        );
-        if (status === "ok") {
-          assert.equal(
-            statusChild.declarations["box-shadow"],
-            "0 0 0 2px var(--pt-status-ok-bg)",
-            `${name}: .pt-dot[data-status="ok"] must bind outer wash box-shadow`
-          );
+    // 3. Progress & Meter declarations + cascade resolution on .pt-meter > .pt-progress > .pt-progress-fill
+    for (const status of statuses) {
+      const progressStatusRule = parsed.rules.find(
+        (r) => r.selector.trim().startsWith(":where(") && r.selector.includes(`.pt-progress[data-status="${status}"]`)
+      );
+      assert.ok(progressStatusRule, `dist/picotol.css must define :where(...) progress rule for "${status}"`);
+      assert.equal(progressStatusRule.declarations["--pt-progress-fill"], `var(--pt-status-${status}-fg)`);
+      assert.equal(progressStatusRule.declarations["--pt-marker-color"], `var(--pt-status-${status}-fg)`);
+    }
+
+    // Cascade evaluator over @layer picotol.components for progress/meter custom properties.
+    // All progress base and status rules are :where()-wrapped (specificity 0,0,0), so among
+    // rules matching an element, the last matching rule in source order wins; custom properties
+    // declared directly on an element beat values inherited from a parent.
+    function unwrapOuterWhere(sel) {
+      if (!sel.startsWith(":where(") || !sel.endsWith(")")) return null;
+      let depth = 0;
+      for (let i = ":where".length; i < sel.length; i++) {
+        if (sel[i] === "(") depth++;
+        else if (sel[i] === ")") {
+          depth--;
+          if (depth === 0) return i === sel.length - 1 ? sel.slice(":where(".length, -1) : null;
         }
       }
-      const neutralDotRule = dotRule.rules.find(
-        (r) => r.selector.includes('[data-status="idle"]') && r.selector.includes('[data-status="neutral"]')
-      );
-      assert.ok(neutralDotRule, `${name}: .pt-dot must support [data-status="idle"] and [data-status="neutral"]`);
-      assert.equal(neutralDotRule.declarations["background-color"], "var(--pt-muted-border)");
+      return null;
+    }
 
-      // Progress & Meter parity (.pt-progress, progress, [role="progressbar"], .pt-meter) — strictly scoped inside :where(...)
-      for (const status of statuses) {
-        const unwrapWhere = (sel) => sel.trim().replace(/^:where\(([\s\S]*)\)$/, "$1").trim();
-        const progressStatusRule = parsed.rules.find((r) => {
-          if (!r.selector.trim().startsWith(":where(")) return false;
-          const parts = splitSelectors(unwrapWhere(r.selector));
-          return parts.includes(`.pt-progress[data-status="${status}"]`);
-        });
-        assert.ok(progressStatusRule, `${name} must define :where(...) scoped .pt-progress[data-status="${status}"] rule`);
-        const parts = splitSelectors(unwrapWhere(progressStatusRule.selector));
-        for (const expectedSel of [
-          `.pt-progress-${status}`,
-          `progress[data-status="${status}"]`,
-          `.pt-progress[data-status="${status}"]`,
-          `[role="progressbar"][data-status="${status}"]`,
-          `.pt-meter[data-status="${status}"]`,
-        ]) {
-          assert.ok(parts.includes(expectedSel), `${name}: progress status rule must include "${expectedSel}"`);
+    function matchesSimpleSelector(sel, el) {
+      const s = sel.trim();
+      const outerWhere = unwrapOuterWhere(s);
+      if (outerWhere !== null) {
+        return splitSelectors(outerWhere).some((part) => matchesSimpleSelector(part, el));
+      }
+      if (s.includes(">")) {
+        const [parentSel, childSel] = s.split(">").map((p) => p.trim());
+        return Boolean(el.parent) && matchesSimpleSelector(parentSel, el.parent) && matchesSimpleSelector(childSel, el);
+      }
+      // Handle trailing :not([data-status])
+      let rest = s;
+      if (rest.endsWith(":not([data-status])")) {
+        if (el.dataStatus !== undefined) return false;
+        rest = rest.slice(0, -":not([data-status])".length).trim();
+      }
+      const nestedWhere = unwrapOuterWhere(rest);
+      if (nestedWhere !== null) {
+        return splitSelectors(nestedWhere).some((part) => matchesSimpleSelector(part, el));
+      }
+      // Match tag, classes, [role="..."], [data-status="..."]
+      const attrMatches = [...rest.matchAll(/\[([^=\]]+)="([^"]+)"\]/g)];
+      for (const [, attr, val] of attrMatches) {
+        if (attr === "role" && el.role !== val) return false;
+        if (attr === "data-status" && el.dataStatus !== val) return false;
+      }
+      const withoutAttrs = rest.replace(/\[[^\]]+\]/g, "");
+      const classMatches = [...withoutAttrs.matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]);
+      for (const cls of classMatches) {
+        if (!el.classes.has(cls)) return false;
+      }
+      const tag = withoutAttrs.replace(/\.[a-zA-Z0-9_-]+/g, "").trim();
+      if (tag && el.tag !== tag) return false;
+      return true;
+    }
+
+    function resolveCustomProp(el, propName) {
+      let ownValue;
+      for (const rule of parsed.rules) {
+        if (!Object.hasOwn(rule.declarations, propName)) continue;
+        if (splitSelectors(rule.selector).some((sel) => matchesSimpleSelector(sel, el))) {
+          ownValue = rule.declarations[propName];
         }
-        assert.ok(
-          !parts.some((p) => p === `[data-status="${status}"]` || p.startsWith(":is(")),
-          `${name}: progress status rule must not leak unscoped [data-status="${status}"]`
-        );
-        assert.equal(
-          progressStatusRule.declarations["--pt-progress-fill"],
-          `var(--pt-status-${status}-fg)`,
-          `${name}: .pt-progress[data-status="${status}"] must bind --pt-progress-fill to --pt-status-${status}-fg`
-        );
-        assert.equal(
-          progressStatusRule.declarations["--pt-marker-color"],
-          `var(--pt-status-${status}-fg)`,
-          `${name}: .pt-progress[data-status="${status}"] must bind --pt-marker-color to --pt-status-${status}-fg`
-        );
       }
+      if (ownValue !== undefined) return ownValue;
+      return el.parent ? resolveCustomProp(el.parent, propName) : undefined;
+    }
 
-      // Badge, Indicator, and Chip parity (.pt-badge, .pt-indicator, .pt-chip)
-      for (const status of statuses) {
-        const badgeStatusRule = parsed.rules.find((r) => {
-          const parts = splitSelectors(r.selector);
-          return (
-            parts.includes(`.pt-badge[data-status="${status}"]`) &&
-            parts.includes(`.pt-indicator[data-status="${status}"]`)
-          );
-        });
-        assert.ok(badgeStatusRule, `${name} must define .pt-badge / .pt-indicator [data-status="${status}"] rule`);
-        const parts = splitSelectors(badgeStatusRule.selector);
-        assert.ok(parts.includes(`.pt-chip[data-status="${status}"]`), `${name} must include .pt-chip[data-status="${status}"]`);
-        assert.equal(badgeStatusRule.declarations["--pt-icon-color"], `var(--pt-status-${status}-fg)`);
-        assert.equal(badgeStatusRule.declarations.color, "var(--pt-color)");
-        assert.equal(badgeStatusRule.declarations["background-color"], `var(--pt-status-${status}-bg)`);
-        assert.equal(badgeStatusRule.declarations["border-color"], `var(--pt-status-${status}-border)`);
-      }
+    // Baseline container pattern without status resolves to --pt-primary
+    const baseMeter = { tag: "div", classes: new Set(["pt-meter"]), parent: null };
+    const baseTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", parent: baseMeter };
+    const baseFill = { tag: "div", classes: new Set(["pt-progress-fill", "pt-meter-fill"]), parent: baseTrack };
+    assert.equal(resolveCustomProp(baseFill, "--pt-progress-fill"), "var(--pt-primary)");
 
-      // Badge base retains .pt-valid/.pt-invalid form modifiers and purges [role="alert"] & shadowed .pt-warning
-      const badgeBaseRule = parsed.rules.find(
-        (r) => r.selector.includes(".pt-badge") && r.selector.includes(".pt-indicator")
+    // Container pattern with .pt-meter[data-status] and .pt-meter.pt-progress-* recolors inner track & fill
+    for (const status of statuses) {
+      const attrMeter = { tag: "div", classes: new Set(["pt-meter"]), dataStatus: status, parent: null };
+      const attrTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", parent: attrMeter };
+      const attrFill = { tag: "div", classes: new Set(["pt-progress-fill", "pt-meter-fill"]), parent: attrTrack };
+      assert.equal(
+        resolveCustomProp(attrFill, "--pt-progress-fill"),
+        `var(--pt-status-${status}-fg)`,
+        `.pt-meter[data-status="${status}"] must recolor inner .pt-progress-fill`
       );
-      assert.ok(badgeBaseRule, `${name} must define :where(.pt-badge, .pt-indicator)`);
-      assert.ok(
-        badgeBaseRule.rules.some((r) => r.selector === expectedValidSel && r.declarations["border-color"] === "var(--pt-valid)"),
-        `${name}: .pt-badge/.pt-indicator must retain ${expectedValidSel}`
+      assert.equal(
+        resolveCustomProp(attrTrack, "--pt-marker-color"),
+        `var(--pt-status-${status}-fg)`,
+        `.pt-meter[data-status="${status}"] must propagate --pt-marker-color to inner .pt-progress`
       );
-      assert.ok(
-        badgeBaseRule.rules.some((r) => r.selector === expectedInvalidSel && r.declarations["border-color"] === "var(--pt-invalid)"),
-        `${name}: .pt-badge/.pt-indicator must retain ${expectedInvalidSel}`
-      );
-      assert.ok(
-        !badgeBaseRule.rules.some((r) => r.selector.includes(".pt-warning")),
-        `${name}: .pt-badge/.pt-indicator must not keep shadowed duplicate &.pt-warning`
-      );
-      assert.ok(
-        !badgeBaseRule.rules.some((r) => /\[role\s*=\s*["']?alert["']?\]/i.test(r.selector)),
-        `${name}: .pt-badge/.pt-indicator must not match [role="alert"]`
+
+      const clsMeter = { tag: "div", classes: new Set(["pt-meter", `pt-progress-${status}`]), parent: null };
+      const clsTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", parent: clsMeter };
+      const clsFill = { tag: "div", classes: new Set(["pt-progress-fill", "pt-meter-fill"]), parent: clsTrack };
+      assert.equal(
+        resolveCustomProp(clsFill, "--pt-progress-fill"),
+        `var(--pt-status-${status}-fg)`,
+        `.pt-meter.pt-progress-${status} must recolor inner .pt-progress-fill`
       );
     }
 
-    // 2. Minified parity + Two-Tier Core isolation (zero [data-status] in core)
-    for (const [name, minCss] of [
-      ["dist/picotol.min.css", fullMin],
-      ["dist/picotol.layer.min.css", layerMin],
-    ]) {
-      for (const status of statuses) {
-        assert.ok(minCss.includes(`.pt-progress[data-status=${status}]`), `${name} must compile .pt-progress[data-status=${status}]`);
-        assert.ok(minCss.includes(`.pt-badge[data-status=${status}]`), `${name} must compile .pt-badge[data-status=${status}]`);
-        assert.ok(minCss.includes(`.pt-indicator[data-status=${status}]`), `${name} must compile .pt-indicator[data-status=${status}]`);
-        assert.ok(minCss.includes(`[data-status=${status}]`), `${name} must compile [data-status=${status}]`);
-      }
+    // Explicit inner data-status overrides parent .pt-meter[data-status] regardless of rule order
+    const critMeter = { tag: "div", classes: new Set(["pt-meter"]), dataStatus: "critical", parent: null };
+    const okInnerTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", dataStatus: "ok", parent: critMeter };
+    const okInnerFill = { tag: "div", classes: new Set(["pt-progress-fill"]), parent: okInnerTrack };
+    assert.equal(
+      resolveCustomProp(okInnerFill, "--pt-progress-fill"),
+      "var(--pt-status-ok-fg)",
+      'Explicit inner .pt-progress[data-status="ok"] must override parent .pt-meter[data-status="critical"]'
+    );
+
+    // 4. Badge, Indicator, and Chip declarations + .pt-valid/.pt-invalid retention & shadowed .pt-warning purge
+    for (const status of statuses) {
+      const badgeStatusRule = parsed.rules.find((r) => {
+        const parts = splitSelectors(r.selector);
+        return parts.includes(`.pt-badge[data-status="${status}"]`) && parts.includes(`.pt-indicator[data-status="${status}"]`);
+      });
+      assert.ok(badgeStatusRule, `dist/picotol.css must define .pt-badge / .pt-indicator [data-status="${status}"] rule`);
+      assert.equal(badgeStatusRule.declarations["--pt-icon-color"], `var(--pt-status-${status}-fg)`);
+      assert.equal(badgeStatusRule.declarations.color, "var(--pt-color)");
+      assert.equal(badgeStatusRule.declarations["background-color"], `var(--pt-status-${status}-bg)`);
+      assert.equal(badgeStatusRule.declarations["border-color"], `var(--pt-status-${status}-border)`);
     }
 
-    for (const [name, css] of [
-      ["src/base.css", baseCss],
-      ["src/forms.css", formsCss],
-      ["dist/picotol.core.css", coreCss],
-      ["dist/picotol.core.min.css", coreMin],
-    ]) {
-      const clean = stripCssComments(css);
-      assert.ok(!clean.includes("[data-status"), `${name} must not contain [data-status] selectors`);
+    const badgeBaseRule = parsed.rules.find((r) => r.selector.includes(".pt-badge") && r.selector.includes(".pt-indicator"));
+    assert.ok(badgeBaseRule, "dist/picotol.css must define :where(.pt-badge, .pt-indicator)");
+    assert.ok(badgeBaseRule.rules.some((r) => r.selector === "&.pt-valid" && r.declarations["border-color"] === "var(--pt-valid)"));
+    assert.ok(badgeBaseRule.rules.some((r) => r.selector === "&.pt-invalid" && r.declarations["border-color"] === "var(--pt-invalid)"));
+    assert.ok(!badgeBaseRule.rules.some((r) => r.selector.includes(".pt-warning")), ".pt-badge must not keep shadowed &.pt-warning");
+
+    // 5. Minified bundle preserves compiled [data-status=...] selectors
+    for (const status of statuses) {
+      assert.ok(fullMin.includes(`.pt-progress[data-status=${status}]`), `dist/picotol.min.css must compile .pt-progress[data-status=${status}]`);
+      assert.ok(fullMin.includes(`.pt-meter[data-status=${status}]`), `dist/picotol.min.css must compile .pt-meter[data-status=${status}]`);
+      assert.ok(fullMin.includes(`.pt-badge[data-status=${status}]`), `dist/picotol.min.css must compile .pt-badge[data-status=${status}]`);
     }
   });
 
   test("Shadow DOM :host(...) selector and token coverage across all themes, accents, and densities (Issue #294)", () => {
     const tokensCss = getSrcTokensCss();
-    const baseCss = getSrcBaseCss();
-    const compCss = getSrcComponentsCss();
     const fullCss = getDistCss();
     const fullMin = getDistMinCss();
     const coreCss = getCoreCss();
     const coreMin = getCoreMinCss();
-    const layerCss = getLayerCss();
-    const layerMin = getLayerMinCss();
 
     // 1. Generator parity: buildTokensCss() emits all :host(...) theme, accent, and density selectors
     const generatedTokens = buildTokensCss().replace(/\r\n/g, "\n");
@@ -1198,26 +1211,22 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       },
     ];
 
-    // 2. Token-layer Shadow DOM :host(...) parity in src/tokens.css and all unminified bundles
+    // 2. Token & Base layer Shadow DOM :host(...) parity in full and core bundles
     for (const [name, css] of [
-      ["src/tokens.css", tokensCss],
       ["dist/picotol.css", fullCss],
       ["dist/picotol.core.css", coreCss],
-      ["dist/picotol.layer.css", layerCss],
     ]) {
       const tokensParsed = parseCssBlock(extractLayerBlock(css, "picotol.tokens"));
 
-      // Themes: light and dark
       for (const theme of themes) {
         const themeRule = tokensParsed.rules.find((r) => {
           const parts = splitSelectors(r.selector);
           return parts.includes(`[data-theme="${theme}"]`) && parts.includes(`:host([data-theme="${theme}"])`);
         });
         assert.ok(themeRule, `${name} must pair [data-theme="${theme}"] with :host([data-theme="${theme}"])`);
-        assert.equal(themeRule.declarations["color-scheme"], theme, `${name}: :host([data-theme="${theme}"]) must set color-scheme: ${theme}`);
+        assert.equal(themeRule.declarations["color-scheme"], theme);
       }
 
-      // Accents: blue (with :root, :host), cyan, purple, magenta, plus generic :host([data-accent])
       for (const accent of accents) {
         const accentRule = tokensParsed.rules.find((r) => {
           const parts = splitSelectors(r.selector);
@@ -1226,16 +1235,11 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
         assert.ok(accentRule, `${name} must pair [data-accent="${accent}"] with :host([data-accent="${accent}"])`);
         if (accent === "blue") {
           const parts = splitSelectors(accentRule.selector);
-          assert.ok(parts.includes(":root") && parts.includes(":host"), `${name} default blue accent rule must include :root and :host`);
+          assert.ok(parts.includes(":root") && parts.includes(":host"));
         }
         for (let step = 1; step <= 5; step++) {
           const prop = `--pt-p${step}`;
-          assert.ok(Object.hasOwn(accentRule.declarations, prop), `${name}: :host([data-accent="${accent}"]) must define ${prop}`);
-          assert.equal(
-            expandHex(accentRule.declarations[prop]),
-            tokens.getToken(prop, "light", accent),
-            `${name}: :host([data-accent="${accent}"]) ${prop} must match canonical palette token`
-          );
+          assert.equal(expandHex(accentRule.declarations[prop]), tokens.getToken(prop, "light", accent));
         }
       }
 
@@ -1250,10 +1254,9 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       });
       assert.ok(genericAccentRule, `${name} must pair :where([data-accent]) with :host([data-accent])`);
       for (const primaryProp of ["--pt-primary", "--pt-primary-hover", "--pt-primary-bg", "--pt-primary-hover-bg"]) {
-        assert.ok(Object.hasOwn(genericAccentRule.declarations, primaryProp), `${name}: :host([data-accent]) must define ${primaryProp}`);
+        assert.ok(Object.hasOwn(genericAccentRule.declarations, primaryProp));
       }
 
-      // Densities: compact and tight (:host([data-density=...]) + :host(.pt-compact|.pt-tight))
       for (const density of densities) {
         const densityRule = tokensParsed.rules.find((r) => {
           const parts = splitSelectors(r.selector);
@@ -1264,28 +1267,14 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
             parts.includes(density.cls)
           );
         });
-        assert.ok(
-          densityRule,
-          `${name} must pair :host([data-density="${density.name}"]) and :host(${density.cls}) with Light DOM selectors`
-        );
+        assert.ok(densityRule, `${name} must pair :host([data-density="${density.name}"]) and :host(${density.cls}) with Light DOM selectors`);
         for (const prop of density.requiredTokens) {
-          assert.ok(Object.hasOwn(densityRule.declarations, prop), `${name}: ${density.name} rule must define ${prop}`);
+          assert.ok(Object.hasOwn(densityRule.declarations, prop));
         }
-        assert.ok(
-          density.expectedSpacing.includes(densityRule.declarations["--pt-spacing"]),
-          `${name}: ${density.name} rule must bind --pt-spacing`
-        );
-        assert.ok(Object.hasOwn(densityRule.declarations, "font-size"), `${name}: ${density.name} rule must set font-size`);
+        assert.ok(density.expectedSpacing.includes(densityRule.declarations["--pt-spacing"]));
+        assert.ok(Object.hasOwn(densityRule.declarations, "font-size"));
       }
-    }
 
-    // 3. Base-layer Shadow DOM :host([data-theme]) and print :host parity
-    for (const [name, css] of [
-      ["src/base.css", baseCss],
-      ["dist/picotol.css", fullCss],
-      ["dist/picotol.core.css", coreCss],
-      ["dist/picotol.layer.css", layerCss],
-    ]) {
       const baseParsed = parseCssBlock(extractLayerBlock(css, "picotol.base"));
       const rootHostBase = baseParsed.rules.find((r) => {
         const parts = splitSelectors(r.selector);
@@ -1311,61 +1300,50 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       );
     }
 
-    // 4. Component-layer Shadow DOM density overrides in src/components.css, dist/picotol.css, dist/picotol.layer.css
-    for (const [name, css] of [
-      ["src/components.css", compCss],
-      ["dist/picotol.css", fullCss],
-      ["dist/picotol.layer.css", layerCss],
-    ]) {
-      const compParsed = parseCssBlock(extractLayerBlock(css, "components"));
+    // 3. Component-layer Shadow DOM density overrides in dist/picotol.css
+    const compParsed = parseCssBlock(extractLayerBlock(fullCss, "components"));
+    const cardRule = compParsed.rules.find((r) => r.selector === ":where(article, .pt-card)");
+    assert.ok(cardRule, "dist/picotol.css must define :where(article, .pt-card)");
+    const cardDensityRule = cardRule.rules.find((r) => {
+      const parts = splitSelectors(r.selector);
+      return (
+        parts.includes(':host([data-density="compact"]) &') &&
+        parts.includes(":host(.pt-compact) &") &&
+        parts.includes(':host([data-density="tight"]) &') &&
+        parts.includes(":host(.pt-tight) &")
+      );
+    });
+    assert.ok(cardDensityRule, ":where(article, .pt-card) must nest :host(...) compact and tight margin resets");
+    assert.equal(cardDensityRule.declarations["margin-bottom"], "0");
 
-      // Card density margin reset
-      const cardRule = compParsed.rules.find((r) => r.selector === ":where(article, .pt-card)");
-      assert.ok(cardRule, `${name} must define :where(article, .pt-card)`);
-      const cardDensityRule = cardRule.rules.find((r) => {
-        const parts = splitSelectors(r.selector);
-        return (
-          parts.includes(':host([data-density="compact"]) &') &&
-          parts.includes(":host(.pt-compact) &") &&
-          parts.includes(':host([data-density="tight"]) &') &&
-          parts.includes(":host(.pt-tight) &")
-        );
-      });
-      assert.ok(cardDensityRule, `${name}: :where(article, .pt-card) must nest :host(...) compact and tight margin resets`);
-      assert.equal(cardDensityRule.declarations["margin-bottom"], "0");
+    const progressCompactRule = compParsed.rules.find((r) => {
+      const parts = splitSelectors(r.selector);
+      return (
+        parts.includes(':host([data-density="compact"]) :where(progress, .pt-progress, [role="progressbar"], .pt-meter)') &&
+        parts.includes(':host(.pt-compact) :where(progress, .pt-progress, [role="progressbar"], .pt-meter)')
+      );
+    });
+    assert.ok(progressCompactRule, 'must scope compact progress height override to :host([data-density="compact"]) and :host(.pt-compact)');
+    assert.match(progressCompactRule.declarations["--pt-progress-height"], /^0?\.375rem$/);
 
-      // Progress & meter compact height override
-      const progressCompactRule = compParsed.rules.find((r) => {
-        const parts = splitSelectors(r.selector);
-        return (
-          parts.includes(':host([data-density="compact"]) :where(progress, .pt-progress, [role="progressbar"], .pt-meter)') &&
-          parts.includes(':host(.pt-compact) :where(progress, .pt-progress, [role="progressbar"], .pt-meter)')
-        );
-      });
-      assert.ok(progressCompactRule, `${name} must scope compact progress height override to :host([data-density="compact"]) and :host(.pt-compact)`);
-      assert.match(progressCompactRule.declarations["--pt-progress-height"], /^0?\.375rem$/);
+    const chipRule = compParsed.rules.find((r) => r.selector === ":where(.pt-copy-pill, .pt-chip)");
+    assert.ok(chipRule, "dist/picotol.css must define :where(.pt-copy-pill, .pt-chip)");
+    const chipDensityRule = chipRule.rules.find((r) => {
+      const parts = splitSelectors(r.selector);
+      return (
+        parts.includes(':host([data-density="compact"]) &') &&
+        parts.includes(":host(.pt-compact) &") &&
+        parts.includes(':host([data-density="tight"]) &') &&
+        parts.includes(":host(.pt-tight) &")
+      );
+    });
+    assert.ok(chipDensityRule, ":where(.pt-copy-pill, .pt-chip) must nest :host(...) density padding-block override");
+    assert.equal(chipDensityRule.declarations["padding-block"], "1px");
 
-      // Copy pill & chip compact/tight padding-block override
-      const chipRule = compParsed.rules.find((r) => r.selector === ":where(.pt-copy-pill, .pt-chip)");
-      assert.ok(chipRule, `${name} must define :where(.pt-copy-pill, .pt-chip)`);
-      const chipDensityRule = chipRule.rules.find((r) => {
-        const parts = splitSelectors(r.selector);
-        return (
-          parts.includes(':host([data-density="compact"]) &') &&
-          parts.includes(":host(.pt-compact) &") &&
-          parts.includes(':host([data-density="tight"]) &') &&
-          parts.includes(":host(.pt-tight) &")
-        );
-      });
-      assert.ok(chipDensityRule, `${name}: :where(.pt-copy-pill, .pt-chip) must nest :host(...) density padding-block override`);
-      assert.equal(chipDensityRule.declarations["padding-block"], "1px");
-    }
-
-    // 5. Minified bundles preserve Shadow DOM :host(...) selectors across themes, accents, and densities
+    // 4. Minified bundles preserve Shadow DOM :host(...) selectors across themes, accents, and densities
     for (const [name, minCss] of [
       ["dist/picotol.min.css", fullMin],
       ["dist/picotol.core.min.css", coreMin],
-      ["dist/picotol.layer.min.css", layerMin],
     ]) {
       for (const expectedHostSelector of [
         ":host([data-theme=light])",

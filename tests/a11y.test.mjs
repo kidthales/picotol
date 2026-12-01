@@ -552,7 +552,7 @@ describe("Component Semantics and Non-Text Affordances", () => {
     ]);
     for (const s of canonicalStatuses) {
       expectedStatusSelectors.add(
-        `:where(.pt-progress-${s}, progress[data-status="${s}"], .pt-progress[data-status="${s}"], [role="progressbar"][data-status="${s}"], .pt-meter[data-status="${s}"])`
+        `:where(.pt-progress-${s}, .pt-meter.pt-progress-${s} > :where(progress, .pt-progress, [role="progressbar"]):not([data-status]), progress[data-status="${s}"], .pt-progress[data-status="${s}"], [role="progressbar"][data-status="${s}"], .pt-meter[data-status="${s}"], .pt-meter[data-status="${s}"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status]))`
       );
       expectedStatusSelectors.add(`:where(.pt-meter-range):is(.pt-${s}, [data-status="${s}"])`);
       expectedStatusSelectors.add(
@@ -619,6 +619,14 @@ describe("Component Semantics and Non-Text Affordances", () => {
           );
         }
       }
+    }
+
+    // Core bundles must not contain [data-status] selectors
+    for (const [name, css] of [
+      ["dist/picotol.core.css", coreCss],
+      ["dist/picotol.core.min.css", coreMin],
+    ]) {
+      assert.ok(!stripCssComments(css).includes("[data-status"), `${name} must not contain [data-status] selectors`);
     }
   });
 });

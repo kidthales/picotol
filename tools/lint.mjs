@@ -142,7 +142,7 @@ export function lintDeprecatedSelectors(content, filename = 'snippet.css') {
 
   const stripped = scanCssCommentsAndLiterals(content, { replaceStrings: false, preserveCommentNewlines: true });
   const deprecatedSelectorTokenRe =
-    /(?:\.(?:pt-)?status-dot\b|\.pt-(?:progress|callout|dot)--(?:success|danger)\b|\.pt-(?:progress|callout)-(?:success|danger)\b|\.pt-pulse\b|(?<![a-zA-Z0-9_$-])\.(?:success|danger|pulse)\b|\[data-status=(?:["'](?:success|danger|backlog|no-status|valid|invalid)["']|(?:success|danger|backlog|no-status|valid|invalid)\b)\])/;
+    /(?:\.(?:pt-)?status-dot\b|\.pt-(?:progress|callout|dot)--(?:success|danger)(?![\w-])|\.pt-(?:progress|callout)-(?:success|danger)(?![\w-])|\.pt-pulse(?![\w-])|(?<!\\)\.(?:success|danger|pulse)(?![\w-])|\[\s*data-status\s*(?:[~|^$*]?=)\s*(?:["'](?:success|danger|backlog|no-status|valid|invalid)["']|(?:success|danger|backlog|no-status|valid|invalid)(?![\w-]))(?:\s+[isIS])?\s*\])/;
 
   if (normFilename.startsWith('dist/')) {
     const globalRe = new RegExp(deprecatedSelectorTokenRe.source, 'g');
@@ -457,12 +457,12 @@ export function lintCssSnippet(content, filename = 'snippet.css', opts = {}) {
   // 2. Custom property naming convention (--pt-* or --tol-*) & deprecated v0.5/v0.6 property rejection
   for (const match of cleanContent.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)) {
     const propName = match[1];
-    if (!/^--(pt|tol)-[a-z0-9_-]+$/.test(propName)) {
-      errors.push(`[${filename}] Invalid custom property name "${propName}" (must match --pt-* or --tol-*)`);
-    } else if (DEPRECATED_CUSTOM_PROPERTIES.has(propName)) {
+    if (DEPRECATED_CUSTOM_PROPERTIES.has(propName)) {
       errors.push(
         `[${filename}] Deprecated v0.5/v0.6 custom property declaration "${propName}" is forbidden (even with @deprecated annotation)`
       );
+    } else if (!/^--(pt|tol)-[a-z0-9_-]+$/.test(propName)) {
+      errors.push(`[${filename}] Invalid custom property name "${propName}" (must match --pt-* or --tol-*)`);
     }
   }
 

@@ -362,6 +362,12 @@ test('tools/lint.mjs: fixture tests for lintCssSnippet and runLint', () => {
         .some((e) => e.includes(prop)),
       `lintCssSnippet must fail closed on ${prop} even with fallback and @deprecated`
     );
+    assert.ok(
+      lintCssSnippet(`.pt-btn { ${prop}: 0.5rem; }`, 'src/components.css').some((e) =>
+        e.includes(`Deprecated v0.5/v0.6 custom property declaration "${prop}"`)
+      ),
+      `lintCssSnippet must report deprecated declaration message for ${prop}`
+    );
   }
 
   const badPrefixCss = `.pt-valid-class { color: #4477AA; } .unprefixed-bogus { color: #4477AA; } .card { color: #4477AA; }`;
@@ -410,10 +416,16 @@ test('tools/lint.mjs: fixture tests for lintCssSnippet and runLint', () => {
     '.pt-dot--danger { color: #4477AA; }',
     '.pt-pulse { color: #4477AA; }',
     '.pulse { color: #4477AA; }',
+    '.pt-card.pulse { color: #4477AA; }',
+    'div.danger { color: #4477AA; }',
     '[data-status="backlog"] { color: #4477AA; }',
     '[data-status="no-status"] { color: #4477AA; }',
     '[data-status="valid"] { color: #4477AA; }',
     '[data-status="invalid"] { color: #4477AA; }',
+    '[data-status = "danger"] { color: #4477AA; }',
+    '[data-status|="danger"] { color: #4477AA; }',
+    '[data-status="danger" i] { color: #4477AA; }',
+    '[data-status*="success"] { color: #4477AA; }',
   ]) {
     const annotated = `/* @deprecated: removed in v0.7.0 */\n${deprecatedSel}`;
     assert.ok(
@@ -426,8 +438,8 @@ test('tools/lint.mjs: fixture tests for lintCssSnippet and runLint', () => {
     );
   }
 
-  // Comments mentioning deprecated selectors must not trigger false positives
-  const commentOnlyCss = `/* Legacy .status-dot and [data-status="backlog"] were removed in v0.7.0 */\n.pt-dot { color: #4477AA; }\n@keyframes pt-pulse { from { opacity: 1; } to { opacity: 0.5; } }`;
+  // Comments mentioning deprecated selectors and legitimate extended names must not trigger false positives
+  const commentOnlyCss = `/* Legacy .status-dot and [data-status="backlog"] were removed in v0.7.0 */\n.pt-dot { color: #4477AA; }\n.pt-pulse-slow { color: #4477AA; }\n@keyframes pt-pulse { from { opacity: 1; } to { opacity: 0.5; } }`;
   assert.deepEqual(lintDeprecatedSelectors(commentOnlyCss, 'src/components.css'), []);
 
   const incompleteDistCss = `:focus-visible { outline: 2px solid #4477AA; } .pt-skip-to-content {} .pt-sr-only {}`;
