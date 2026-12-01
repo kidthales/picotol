@@ -89,13 +89,13 @@ export function parseVarCall(str) {
   };
 }
 
-export function splitSelectors(rawSelector) {
+export function splitTopLevel(raw, delimiter) {
   const result = [];
   let depth = 0;
   let quote = null;
   let start = 0;
-  for (let i = 0; i < rawSelector.length; i++) {
-    const ch = rawSelector[i];
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
     if (quote) {
       if (ch === '\\') i++;
       else if (ch === quote) quote = null;
@@ -107,15 +107,19 @@ export function splitSelectors(rawSelector) {
       depth++;
     } else if (ch === ')' || ch === ']') {
       depth = Math.max(0, depth - 1);
-    } else if (ch === ',' && depth === 0) {
-      const part = rawSelector.slice(start, i).trim();
+    } else if (ch === delimiter && depth === 0) {
+      const part = raw.slice(start, i).trim();
       if (part) result.push(part);
       start = i + 1;
     }
   }
-  const tail = rawSelector.slice(start).trim();
+  const tail = raw.slice(start).trim();
   if (tail) result.push(tail);
   return result;
+}
+
+export function splitSelectors(rawSelector) {
+  return splitTopLevel(rawSelector, ',');
 }
 
 export function extractLayerBlock(rawCss, layerName) {

@@ -873,7 +873,7 @@ For narrow IDE corridors ($\le 360\text{px}$) and compact viewports, equal-fill 
   - `data-align="center"` or `.pt-meter-mark--center`: Explicitly resets to centered default (`transform: translateX(-50%)`).
   - **Pin Centering Invariant**: The marker pin (`&::before`) remains strictly centered (`transform: translateX(-50%)`) at the target percentage tick.
 - **Tokenized Stacking Layers**: Sub-primitives stack predictably via tokenized z-index layers: `--pt-meter-range-z: 1` (`.pt-meter-range`), `--pt-meter-fill-z: 2` (`.pt-meter-fill`), and `--pt-meter-mark-z: 3` (`.pt-meter-mark`, `.pt-meter-label`, `.pt-gauge-marker`).
-- **Status Modifiers**: Progress containers and meters support canonical status modifiers (`.pt-progress-ok`, `.pt-progress-info`, `.pt-progress-warning`, `.pt-progress-critical`, or `[data-status="ok|info|warning|critical"]`).
+- **Status Modifiers**: Progress containers and meters support canonical status modifiers (`.pt-progress-ok`, `.pt-progress-info`, `.pt-progress-warning`, `.pt-progress-critical`, or `[data-status="ok|info|warning|critical"]`). Parent-driven status modifiers on `.pt-meter` recolor direct-child tracks (`> progress`, `> .pt-progress`, `> [role="progressbar"]`) unless the child sets its own status modifier; if an intermediate wrapper sits between `.pt-meter` and `.pt-progress`, apply the status modifier directly on the inner track.
 
 ```html
 <div class="pt-meter">

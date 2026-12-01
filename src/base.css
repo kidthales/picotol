@@ -17,7 +17,7 @@
 }
 
 @layer picotol.base {
-  /* :host([data-theme]) pairs with :host to raise specificity (0,2,0) when theme attributes sit on the shadow host */
+  /* :host([data-theme]) matches theme attributes set directly on the shadow host alongside Light DOM :where([data-theme]) */
   :root, :host, :host([data-theme]), :where([data-theme]) {
     background: var(--pt-bg);
     color: var(--pt-color);

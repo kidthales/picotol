@@ -64,6 +64,7 @@ export const HISTORICAL_DOC_ALLOWLIST = [
   { file: 'CHANGELOG.md', token: '.pt-progress-danger', count: 1 },
   { file: 'CHANGELOG.md', token: '.pt-dot--success', count: 1 },
   { file: 'CHANGELOG.md', token: '.pt-dot--danger', count: 1 },
+  { file: 'CHANGELOG.md', token: '.pt-pulse', count: 1 },
   { file: 'docs/RELEASE_NOTES_V0_7_0.md', token: '.status-dot', count: 1 },
   { file: 'docs/RELEASE_NOTES_V0_7_0.md', token: '.pt-status-dot*', count: 1 },
   { file: 'docs/RELEASE_NOTES_V0_7_0.md', token: '.pt-callout-success', count: 1 },

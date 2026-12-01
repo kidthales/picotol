@@ -40,6 +40,7 @@ import {
   splitSelectors,
   getPicotolTokens,
 } from "./helpers/tokens.mjs";
+import { matchesSimpleSelector, resolveCustomProp } from "./helpers/css-cascade.mjs";
 
 describe("Navigation and Form Control Baseline (nav.css & forms.css)", () => {
   test("Static CSS coverage for navigation primitives and breadcrumb structure (nav.css)", () => {
@@ -1029,132 +1030,8 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       assert.equal(progressStatusRule.declarations["--pt-marker-color"], `var(--pt-status-${status}-fg)`);
     }
 
-    // Cascade evaluator over @layer picotol.components for progress/meter custom properties.
-    // All progress base and status rules are :where()-wrapped (specificity 0,0,0), so among
-    // rules matching an element, the last matching rule in source order wins; custom properties
-    // declared directly on an element beat values inherited from a parent.
-    // Grammar is strictly constrained (type, class, [role], [data-status], >, :where(), :not());
-    // any unrecognized selector token throws instead of silently returning a false match.
-    function findMatchingParen(str, openIdx) {
-      let depth = 0;
-      for (let i = openIdx; i < str.length; i++) {
-        if (str[i] === "(") depth++;
-        else if (str[i] === ")") {
-          depth--;
-          if (depth === 0) return i;
-        }
-      }
-      throw new Error(`Unbalanced parentheses in selector: ${str}`);
-    }
-
-    function splitTopLevelChildCombinator(sel) {
-      const parts = [];
-      let parenDepth = 0;
-      let bracketDepth = 0;
-      let start = 0;
-      for (let i = 0; i < sel.length; i++) {
-        const ch = sel[i];
-        if (ch === "(") parenDepth++;
-        else if (ch === ")") parenDepth--;
-        else if (ch === "[") bracketDepth++;
-        else if (ch === "]") bracketDepth--;
-        else if (ch === ">" && parenDepth === 0 && bracketDepth === 0) {
-          parts.push(sel.slice(start, i).trim());
-          start = i + 1;
-        }
-      }
-      parts.push(sel.slice(start).trim());
-      return parts;
-    }
-
-    function matchesSimpleSelector(sel, el) {
-      const s = sel.trim();
-      if (!s) throw new Error("Empty selector in cascade evaluator");
-
-      const childParts = splitTopLevelChildCombinator(s);
-      if (childParts.length > 1) {
-        if (childParts.length !== 2) {
-          throw new Error(`Unsupported multi-level child combinator in selector: ${s}`);
-        }
-        return (
-          Boolean(el.parent) &&
-          matchesSimpleSelector(childParts[0], el.parent) &&
-          matchesSimpleSelector(childParts[1], el)
-        );
-      }
-
-      // Strictly tokenize compound selector; throw on any unsupported token or combinator.
-      let idx = 0;
-      let matched = true;
-      while (idx < s.length) {
-        if (s.startsWith(":where(", idx)) {
-          const closeIdx = findMatchingParen(s, idx + ":where".length);
-          const inner = s.slice(idx + ":where(".length, closeIdx);
-          if (!splitSelectors(inner).some((part) => matchesSimpleSelector(part, el))) {
-            matched = false;
-          }
-          idx = closeIdx + 1;
-          continue;
-        }
-        if (s.startsWith(":not(", idx)) {
-          const closeIdx = findMatchingParen(s, idx + ":not".length);
-          const inner = s.slice(idx + ":not(".length, closeIdx);
-          if (splitSelectors(inner).some((part) => matchesSimpleSelector(part, el))) {
-            matched = false;
-          }
-          idx = closeIdx + 1;
-          continue;
-        }
-        if (s[idx] === "[") {
-          const rest = s.slice(idx);
-          const attrMatch = rest.match(/^\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]/);
-          if (!attrMatch) {
-            throw new Error(`Unsupported attribute selector token at "${rest}" in: ${s}`);
-          }
-          const [, attr, val] = attrMatch;
-          if (attr === "role") {
-            if (val === undefined ? el.role === undefined : el.role !== val) matched = false;
-          } else if (attr === "data-status") {
-            if (val === undefined ? el.dataStatus === undefined : el.dataStatus !== val) matched = false;
-          } else {
-            throw new Error(`Unsupported attribute selector "[${attr}]" in: ${s}`);
-          }
-          idx += attrMatch[0].length;
-          continue;
-        }
-        if (s[idx] === ".") {
-          const clsMatch = s.slice(idx).match(/^\.([a-zA-Z0-9_-]+)/);
-          if (!clsMatch) {
-            throw new Error(`Unsupported class selector token at "${s.slice(idx)}" in: ${s}`);
-          }
-          if (!el.classes.has(clsMatch[1])) matched = false;
-          idx += clsMatch[0].length;
-          continue;
-        }
-        if (idx === 0) {
-          const tagMatch = s.match(/^[a-zA-Z][a-zA-Z0-9-]*/);
-          if (tagMatch) {
-            if (el.tag !== tagMatch[0]) matched = false;
-            idx += tagMatch[0].length;
-            continue;
-          }
-        }
-        throw new Error(`Unsupported selector token at "${s.slice(idx)}" in: ${s}`);
-      }
-      return matched;
-    }
-
-    function resolveCustomProp(rules, el, propName) {
-      let ownValue;
-      for (const rule of rules) {
-        if (!Object.hasOwn(rule.declarations, propName)) continue;
-        if (splitSelectors(rule.selector).some((sel) => matchesSimpleSelector(sel, el))) {
-          ownValue = rule.declarations[propName];
-        }
-      }
-      if (ownValue !== undefined) return ownValue;
-      return el.parent ? resolveCustomProp(rules, el.parent, propName) : undefined;
-    }
+    // Cascade resolution over @layer picotol.components for progress/meter custom properties
+    // (evaluated via tests/helpers/css-cascade.mjs).
 
     // Baseline container pattern without status resolves to --pt-primary
     const baseMeter = { tag: "div", classes: new Set(["pt-meter"]), parent: null };
@@ -1213,6 +1090,26 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       resolveCustomProp(parsed.rules, okClsUnderClsFill, "--pt-progress-fill"),
       "var(--pt-status-ok-fg)",
       "Explicit inner .pt-progress.pt-progress-ok must override parent .pt-meter.pt-progress-critical"
+    );
+
+    // Mixed class-and-attribute on the same .pt-meter resolves by source order (ok < info < warning < critical)
+    const mixedMeter = { tag: "div", classes: new Set(["pt-meter", "pt-progress-ok"]), dataStatus: "critical", parent: null };
+    const mixedTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", parent: mixedMeter };
+    const mixedFill = { tag: "div", classes: new Set(["pt-progress-fill"]), parent: mixedTrack };
+    assert.equal(
+      resolveCustomProp(parsed.rules, mixedFill, "--pt-progress-fill"),
+      "var(--pt-status-critical-fg)",
+      'Mixed .pt-meter.pt-progress-ok[data-status="critical"] must resolve by source order to critical'
+    );
+
+    // Direct-child boundary: an intermediate wrapper between .pt-meter and .pt-progress is not recolored by parent status
+    const wrappedWrapper = { tag: "div", classes: new Set(), parent: critAttrMeter };
+    const wrappedTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", parent: wrappedWrapper };
+    const wrappedFill = { tag: "div", classes: new Set(["pt-progress-fill"]), parent: wrappedTrack };
+    assert.equal(
+      resolveCustomProp(parsed.rules, wrappedFill, "--pt-progress-fill"),
+      "var(--pt-primary)",
+      'Intermediate wrapper between .pt-meter[data-status="critical"] and .pt-progress must not be recolored (direct-child only)'
     );
 
     // Negative controls for the strict cascade evaluator:

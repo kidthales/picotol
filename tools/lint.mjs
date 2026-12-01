@@ -577,12 +577,6 @@ export function lintBundledCss(bundledCss, entry = 'bundle.css') {
   }
 
   for (const used of usedVars) {
-    if (DEPRECATED_CUSTOM_PROPERTIES.has(used)) {
-      if (!definedVars.has(used)) {
-        errors.push(`[${entry}] Undefined CSS custom property referenced: ${used}`);
-      }
-      continue;
-    }
     if (definedVars.has(used)) continue;
     if (optionalHookVars.has(used) && fallbackCount.get(used) === totalUseCount.get(used)) {
       continue;

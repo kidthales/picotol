@@ -19,11 +19,13 @@ Second `v1.0.0` pre-release wave (`@kidthales/picotol@1.0.0-beta.1` on the npm `
 - Architectural Decision Record [ADR 0002](docs/adr/0002-v1.0-public-contract-freeze.md) documenting the frozen SemVer `1.x` public contract (`@layer picotol.*`, `--pt-*`, `--tol-*`, `[data-status]`, `:host(...)`, 12 package exports, and Chrome 130 / Firefox 130 / Safari 18 browser floor) (#295).
 
 ### Changed
+- Consolidated `.pt-progress-ok`, `.pt-progress-warning`, and `.pt-progress-critical` fill bindings from `--pt-valid`/`--pt-warning`/`--pt-invalid` to `--pt-status-*-fg`, visibly updating `.pt-progress-ok` (`#006644`/`#44BB99` -> `#228833`/`#44AA99`) and `.pt-progress-warning` (`#775500`/`#EEDD88` -> `#662506`/`#DDAA33`) while keeping `.pt-progress-critical` (`#CC3311`/`#EE6677`) unchanged; all four status fills (`ok`, `info`, `warning`, `critical`) satisfy WCAG 2.2 SC 1.4.11 non-text contrast ($\ge 3:1$) against `--pt-progress-bg` (`--pt-surface`) in light and dark modes (#294).
 - Updated `extractClassesFromAst` in `tools/lint.mjs` to extract classes inside `:host(...)` and `::slotted(...)`, and verified `[data-status]` and Shadow DOM `:host(...)` parity in `tests/a11y.test.mjs` and `tests/components.test.mjs` (#294).
 - Updated `README.md` with `"style"` bundler resolution, `@kidthales/picotol/manifest` usage, Shadow DOM `:host(...)` scoping, unified `[data-status]` primitives, and pinned `1.0.0-beta.1` CDN/SRI/release links (#295).
 
 ### Removed
 - Permanently purged residual `v0.5`/`v0.6` custom-property fallbacks in `src/forms.css`, `src/content.css`, and `src/components.css`, retired `DEPRECATED_CUSTOM_PROPERTY_ALLOWLIST` from `tools/lint.mjs` (failing closed on deprecated properties and bare legacy selectors), and pruned all 14 dead `v0.6.0` selectors from `REVERSE_DOC_ALLOWLIST` in `tests/helpers/doc-lint.mjs` with existence validation in `tests/doc-lint.test.mjs` (#293).
+- Banned legacy `[data-status="valid"]`, `[data-status="invalid"]`, `.pt-pulse`, and bare `.pulse` selectors in `tools/lint.mjs` (`lintDeprecatedSelectors`) alongside existing deprecated status/dot aliases (#293).
 - Removed bare `[role="alert"]` styling and the duplicate `.pt-warning` rule on `.pt-badge` while preserving `.pt-valid`, `.pt-invalid`, and `.pt-warning` modifiers (#294).
 
 ## [1.0.0-alpha.1] - 2026-11-15

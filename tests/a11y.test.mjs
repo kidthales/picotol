@@ -243,6 +243,20 @@ describe("WCAG 2.2 Contrast Verification", () => {
       Math.abs(lumWarnBorder - lumInfoBorder) > 0.2,
       "Warning border must maintain > 0.2 luminance separation from Info border in greyscale"
     );
+
+    // WCAG 2.2 SC 1.4.11 non-text contrast (>= 3.0:1) for progress status fills (--pt-status-*-fg)
+    // against the progress track (--pt-progress-bg -> --pt-surface) in both light and dark modes (#294)
+    for (const mode of ["light", "dark"]) {
+      const trackBg = tokens.getToken("--pt-surface", mode);
+      for (const status of ["ok", "info", "warning", "critical"]) {
+        const fill = tokens.getToken(`--pt-status-${status}-fg`, mode);
+        const cr = contrastRatio(fill, trackBg);
+        assert.ok(
+          cr >= 3.0,
+          `[${mode}] Progress fill --pt-status-${status}-fg (${fill}) on --pt-surface track (${trackBg}) must achieve WCAG 2.2 SC 1.4.11 >= 3.0:1 (got ${cr.toFixed(2)}:1)`
+        );
+      }
+    }
   });
 
   test("Status Callout & Badge Body Foreground Contrast Policy (Issue #202)", () => {
