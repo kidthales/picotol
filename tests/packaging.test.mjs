@@ -1234,8 +1234,13 @@ describe("GitHub Actions CI and Release Workflows", () => {
     );
     assert.match(
       releaseParsed.jobs.verify,
-      /^ {4}uses:\s*\$\/\.github\/workflows\/ci\.yml\s*$/m,
-      "release.yml verify job must delegate to ci.yml"
+      /^ {4}uses:\s*\.\/\.github\/workflows\/ci\.yml\s*$/m,
+      "release.yml verify job must delegate to ./.github/workflows/ci.yml"
+    );
+    assert.doesNotMatch(
+      releaseParsed.jobs.verify,
+      /uses:\s*\$\//,
+      "release.yml verify job must not use '$' prefix"
     );
     assert.match(
       releaseParsed.jobs["publish-npm"],
@@ -1282,6 +1287,8 @@ describe("GitHub Actions CI and Release Workflows", () => {
       "dist/SHA256SUMS.txt",
       "dist/manifest.json",
       "dist/sri.json",
+      "LICENSE",
+      "NOTICE",
     ]) {
       assert.ok(
         releaseParsed.jobs["attach-assets"].includes(requiredAttestSubject),
@@ -1325,7 +1332,8 @@ describe("GitHub Actions CI and Release Workflows", () => {
       "pages.yml verify job must not grant unauthorized write permissions"
     );
 
-    assert.match(pagesParsed.jobs.verify, /^ {4}uses:\s*\$\/\.github\/workflows\/ci\.yml\s*$/m, "pages.yml verify job must delegate to ci.yml");
+    assert.match(pagesParsed.jobs.verify, /^ {4}uses:\s*\.\/\.github\/workflows\/ci\.yml\s*$/m, "pages.yml verify job must delegate to ./.github/workflows/ci.yml");
+    assert.doesNotMatch(pagesParsed.jobs.verify, /uses:\s*\$\//, "pages.yml verify job must not use '$' prefix");
     assert.match(pagesParsed.jobs.build, /^ {4}needs:\s*\[verify\]\s*$/m, "pages.yml build job must depend on verify");
     assert.match(pagesParsed.jobs.deploy, /^ {4}needs:\s*\[build\]\s*$/m, "pages.yml deploy job must depend on build");
 
@@ -1690,7 +1698,7 @@ jobs:
           if [ "$TAG" != "$EXPECTED_TAG" ]; then exit 1; fi
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -1748,7 +1756,7 @@ jobs:
           if [ "$TAG" != "$EXPECTED_TAG" ]; then exit 1; fi
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -1805,7 +1813,7 @@ jobs:
           if [ "$TAG" != "$EXPECTED_TAG" ]; then exit 1; fi
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       security-events: write
@@ -1845,7 +1853,7 @@ jobs:
     });
   });
 
-  test("release.yml and ci.yml enforce prerelease channel routing, tag-locked checkouts, 10-artifact attestations, and Epic PR CI (Issue #291)", (t) => {
+  test("release.yml and ci.yml enforce prerelease channel routing, tag-locked checkouts, 12-asset attestations, and Epic PR CI (Issue #291, #309)", (t) => {
     const workflowDir = path.join(ROOT, ".github", "workflows");
     const ciDoc = YAML.parse(fs.readFileSync(path.join(workflowDir, "ci.yml"), "utf8"));
     const releaseDoc = YAML.parse(fs.readFileSync(path.join(workflowDir, "release.yml"), "utf8"));
@@ -1877,7 +1885,8 @@ jobs:
     assert.equal(dispatchTag?.type, "string", "release.yml workflow_dispatch.inputs.tag must have type: string");
     assert.equal(dispatchTag?.required, false, "release.yml workflow_dispatch.inputs.tag must have required: false");
 
-    const expectedRefNorm = "${{github.event.release.tag_name||inputs.tag||github.ref}}";
+    const expectedRefNorm =
+      "${{github.event.release.tag_name&&format('refs/tags/{0}',github.event.release.tag_name)||inputs.tag&&format('refs/tags/{0}',inputs.tag)||github.ref}}";
     const expectedTagGuardShaNorm = "${{needs.tag-guard.outputs.sha}}";
     assert.equal(
       String(releaseDoc.jobs?.verify?.with?.ref || "").replace(/\s+/g, ""),
@@ -1891,7 +1900,7 @@ jobs:
     assert.equal(
       String(tagGuardCheckout.with?.ref || "").replace(/\s+/g, ""),
       expectedRefNorm,
-      "release.yml job 'tag-guard' actions/checkout must pin ref to ${{ github.event.release.tag_name || inputs.tag || github.ref }}"
+      "release.yml job 'tag-guard' actions/checkout must qualify tag refs with refs/tags/ via format('refs/tags/{0}', ...)"
     );
     for (const jobName of ["publish-npm", "publish-gpr", "attach-assets"]) {
       const jobNeeds = releaseDoc.jobs?.[jobName]?.needs;
@@ -1952,7 +1961,7 @@ jobs:
       assert.match(pubStep.run, /npm publish[^\n]*--tag "\$DIST_TAG"/, `release.yml ${pubJob} must pass --tag "$DIST_TAG"`);
     }
 
-    // 5. Live release.yml attach-assets clean-tree guard, TAG_NAME resolution, and 10-artifact attestation
+    // 5. Live release.yml attach-assets clean-tree guard, TAG_NAME resolution, and 12-asset attestation
     const attachSteps = releaseDoc.jobs?.["attach-assets"]?.steps || [];
     const cleanGuardStep = attachSteps.find(
       (s) => typeof s?.run === "string" && s.run.includes("git status --porcelain")
@@ -1963,10 +1972,15 @@ jobs:
     );
     assert.ok(attestStep, "release.yml attach-assets must contain actions/attest step");
     const subjectEntries = String(attestStep.with?.["subject-path"] || "").trim().split(/\s+/);
+    assert.ok(
+      REQUIRED_RELEASE_ATTEST_SUBJECTS.includes("LICENSE") &&
+        REQUIRED_RELEASE_ATTEST_SUBJECTS.includes("NOTICE"),
+      "REQUIRED_RELEASE_ATTEST_SUBJECTS must include LICENSE and NOTICE for 12-asset attestation coverage"
+    );
     assert.deepEqual(
       subjectEntries,
       REQUIRED_RELEASE_ATTEST_SUBJECTS,
-      "release.yml actions/attest subject-path must cover all 10 generated release artifacts"
+      "release.yml actions/attest subject-path must cover all 12 uploaded release assets"
     );
     assert.deepEqual(auditWorkflows(ROOT), [], "auditWorkflows must pass cleanly on repository workflows");
 
@@ -2014,11 +2028,14 @@ jobs:
       }
     );
 
-    // 6c. release.yml actions/checkout missing ref pin (tag-guard and downstream sha-pinned jobs)
+    // 6c. release.yml actions/checkout missing ref pin or unqualified tag ref (tag-guard and downstream sha-pinned jobs)
     withTempWorkflows(
       {
         "release.yml": baseReleaseYml
-          .replace("          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}\n", "")
+          .replace(
+            "          ref: ${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}\n",
+            ""
+          )
           .replaceAll("          ref: ${{ needs.tag-guard.outputs.sha }}\n", ""),
       },
       (tempRoot) => {
@@ -2033,6 +2050,22 @@ jobs:
             `Must reject ${downstreamJob} checkout step missing needs.tag-guard.outputs.sha ref pin`
           );
         }
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replace(
+          "          ref: ${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}\n",
+          "          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}\n"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        assert.ok(
+          errs.some((e) => e.includes("release.yml job 'tag-guard' actions/checkout step must pin 'with.ref'") && e.includes("format('refs/tags/{0}'")),
+          "Must reject unqualified tag-guard checkout ref lacking refs/tags/ qualification"
+        );
       }
     );
 
@@ -2091,6 +2124,26 @@ jobs:
       }
     );
 
+    // 6f-attest-legal. release.yml attach-assets omitting LICENSE and NOTICE from actions/attest (#309)
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml
+          .replace("            LICENSE\n", "")
+          .replace("            NOTICE\n", ""),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        assert.ok(
+          errs.some((e) => e.includes("with.subject-path' must include 'LICENSE'")),
+          "Must reject attach-assets actions/attest omitting LICENSE"
+        );
+        assert.ok(
+          errs.some((e) => e.includes("with.subject-path' must include 'NOTICE'")),
+          "Must reject attach-assets actions/attest omitting NOTICE"
+        );
+      }
+    );
+
     // 6g. release.yml notify missing TAG_NAME / inputs.tag resolution
     withTempWorkflows(
       {
@@ -2118,8 +2171,8 @@ jobs:
           )
           .replace("          ref: ${{ inputs.ref || '' }}\n", ""),
         "release.yml": baseReleaseYml.replace(
-          "    uses: $/.github/workflows/ci.yml\n    with:\n      ref: ${{ needs.tag-guard.outputs.sha }}\n",
-          "    uses: $/.github/workflows/ci.yml\n"
+          "    uses: ./.github/workflows/ci.yml\n    with:\n      ref: ${{ needs.tag-guard.outputs.sha }}\n",
+          "    uses: ./.github/workflows/ci.yml\n"
         ),
       },
       (tempRoot) => {
@@ -2143,7 +2196,10 @@ jobs:
     withTempWorkflows(
       {
         "release.yml": baseReleaseYml
-          .replaceAll("ref: ${{ needs.tag-guard.outputs.sha }}", "ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}")
+          .replaceAll(
+            "ref: ${{ needs.tag-guard.outputs.sha }}",
+            "ref: ${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}"
+          )
           .replaceAll("needs: [tag-guard, verify]", "needs: [verify]"),
       },
       (tempRoot) => {
@@ -2226,18 +2282,19 @@ jobs:
       }
     );
 
-    // 6l. F-09/F-10/F-11/F-12: ./ self-repository regression and npm ci without --ignore-scripts in privileged release jobs
+    // 6l. F-09/F-10/F-11/F-12: $/ reusable-workflow regression and npm ci without --ignore-scripts in privileged release jobs
     withTempWorkflows(
       {
         "release.yml": baseReleaseYml
-          .replace("uses: $/.github/workflows/ci.yml", "uses: ./.github/workflows/ci.yml")
+          .replace("uses: ./.github/workflows/ci.yml", "uses: $/.github/workflows/ci.yml")
           .replaceAll("run: npm ci --ignore-scripts", "run: npm ci"),
       },
       (tempRoot) => {
         const errs = auditWorkflows(tempRoot);
         assert.ok(
-          errs.some((e) => e.includes("release.yml verify job must delegate verification via 'uses: $/.github/workflows/ci.yml'") && e.includes("self-repository")),
-          "Must reject ./.github/workflows/ci.yml with self-repository rule message"
+          errs.some((e) => e.includes("'$' prefix is invalid")) &&
+            errs.some((e) => e.includes("release.yml verify job must delegate verification via 'uses: ./.github/workflows/ci.yml'")),
+          "Must reject $/.github/workflows/ci.yml and require ./.github/workflows/ci.yml"
         );
         for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
           assert.ok(
@@ -2321,7 +2378,7 @@ ${workflowEnv}jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: \${{ github.event.release.tag_name || inputs.tag || github.ref }}
+          ref: \${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -2344,7 +2401,7 @@ ${workflowEnv}jobs:
           echo "sha=\${HEAD_COMMIT}" >> "$GITHUB_OUTPUT"
   verify:
     needs: [tag-guard]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     with:
       ref: \${{ needs.tag-guard.outputs.sha }}
     permissions:
@@ -2399,6 +2456,8 @@ ${publishNpmBlock}  publish-gpr:
             dist/SHA256SUMS.txt
             dist/manifest.json
             dist/sri.json
+            LICENSE
+            NOTICE
           create-storage-record: false
       - env:
           RELEASE_TAG: \${{ github.event.release.tag_name || inputs.tag }}
@@ -2727,6 +2786,35 @@ ${publishNpmBlock}  publish-gpr:
     const liveZizmor = fs.readFileSync(zizmorPath, "utf8");
     const liveRelease = fs.readFileSync(path.join(ROOT, ".github", "workflows", "release.yml"), "utf8");
     assert.deepEqual(auditZizmorConfig(liveZizmor, liveRelease), []);
+
+    const zizmorDoc = YAML.parse(liveZizmor);
+    const selfRepoIgnore = zizmorDoc?.rules?.["self-repository"]?.ignore;
+    assert.deepEqual(selfRepoIgnore, ["pages.yml", "release.yml"]);
+    for (const wfFile of selfRepoIgnore) {
+      assert.equal(
+        fs.existsSync(path.join(ROOT, ".github", "workflows", wfFile)),
+        true,
+        `Expected ${wfFile} in .github/workflows/`
+      );
+    }
+
+    const missingSelfRepoErrs = auditZizmorConfig(
+      "rules:\n  use-trusted-publishing:\n    ignore:\n      - release.yml:179\n",
+      liveRelease
+    );
+    assert.ok(
+      missingSelfRepoErrs.some((e) => e.includes("rules.self-repository.ignore must equal")),
+      "Missing rules.self-repository.ignore must fail auditZizmorConfig"
+    );
+
+    const driftedSelfRepoErrs = auditZizmorConfig(
+      "rules:\n  use-trusted-publishing:\n    ignore:\n      - release.yml:179\n  self-repository:\n    ignore:\n      - .github/workflows/pages.yml\n      - release.yml\n",
+      liveRelease
+    );
+    assert.ok(
+      driftedSelfRepoErrs.some((e) => e.includes("rules.self-repository.ignore must equal")),
+      "Non-bare workflow path in rules.self-repository.ignore must fail auditZizmorConfig"
+    );
 
     // Negative line-drift regression checks via auditZizmorConfig and full Gate 0 auditWorkflows()
     const driftedErrs = auditZizmorConfig(liveZizmor, `\n${liveRelease}`);

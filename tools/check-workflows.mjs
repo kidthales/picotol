@@ -17,9 +17,12 @@ export const REQUIRED_RELEASE_ATTEST_SUBJECTS = [
   'dist/SHA256SUMS.txt',
   'dist/manifest.json',
   'dist/sri.json',
+  'LICENSE',
+  'NOTICE',
 ];
 
-const EXPECTED_RELEASE_CHECKOUT_REF = '${{github.event.release.tag_name||inputs.tag||github.ref}}';
+const EXPECTED_RELEASE_CHECKOUT_REF =
+  "${{github.event.release.tag_name&&format('refs/tags/{0}',github.event.release.tag_name)||inputs.tag&&format('refs/tags/{0}',inputs.tag)||github.ref}}";
 const EXPECTED_TAG_GUARD_SHA_REF = '${{needs.tag-guard.outputs.sha}}';
 const EXPECTED_RELEASE_TAG_ENV = '${{github.event.release.tag_name||inputs.tag}}';
 const EXPECTED_REF_NAME_ENV = '${{github.ref_name}}';
@@ -265,6 +268,18 @@ export function auditZizmorConfig(zizmorRaw, releaseRaw, errors = []) {
     );
   }
 
+  const selfRepoIgnore = zizmorDoc?.rules?.['self-repository']?.ignore;
+  const expectedSelfRepoIgnore = ['pages.yml', 'release.yml'];
+  if (
+    !Array.isArray(selfRepoIgnore) ||
+    selfRepoIgnore.length !== expectedSelfRepoIgnore.length ||
+    !expectedSelfRepoIgnore.every((f, idx) => selfRepoIgnore[idx] === f)
+  ) {
+    errors.push(
+      `.github/zizmor.yml rules.self-repository.ignore must equal ${JSON.stringify(expectedSelfRepoIgnore)} (bare workflow filenames only).`
+    );
+  }
+
   return errors;
 }
 
@@ -403,6 +418,45 @@ export function auditWorkflows(rootDir = ROOT, options = {}) {
         if (jobPerms.packages === 'write') privilegedPerms.push('packages: write');
       }
 
+      // Uses: reusable workflow call pin & canonical path check
+      if (typeof job.uses === 'string') {
+        const wfRef = job.uses.trim();
+        if (wfRef.startsWith('$')) {
+          errors.push(
+            `${file} job '${jobKey}' uses invalid workflow target '${wfRef}' ('$' prefix is invalid; use './' for same-repository workflow references).`
+          );
+        } else if (wfRef.startsWith('./')) {
+          const segments = wfRef.split('/');
+          if (
+            !/^\.\/\.github\/workflows\/[a-zA-Z0-9._-]+\.(yml|yaml)$/.test(wfRef) ||
+            segments.slice(1).some((seg) => seg === '.' || seg === '..') ||
+            wfRef.includes('..') ||
+            wfRef.includes('\\') ||
+            wfRef.includes('@')
+          ) {
+            errors.push(
+              `${file} job '${jobKey}' workflow target '${wfRef}' is not a valid canonical same-repository workflow path (must start with './.github/workflows/' without '@ref').`
+            );
+          }
+        } else if (wfRef.startsWith('.')) {
+          errors.push(
+            `${file} job '${jobKey}' workflow target '${wfRef}' is not a valid canonical same-repository workflow path (must start with './').`
+          );
+        } else {
+          const atIndex = wfRef.lastIndexOf('@');
+          if (atIndex === -1) {
+            errors.push(`${file} job '${jobKey}' third-party reusable workflow '${wfRef}' is missing a commit SHA pin.`);
+          } else {
+            const ref = wfRef.slice(atIndex + 1);
+            if (!/^[a-fA-F0-9]{40}$/.test(ref)) {
+              errors.push(
+                `${file} job '${jobKey}' third-party reusable workflow '${wfRef}' is not pinned to a 40-character commit SHA.`
+              );
+            }
+          }
+        }
+      }
+
       const steps = Array.isArray(job.steps) ? job.steps : [];
       for (const step of steps) {
         if (!step || typeof step !== 'object') continue;
@@ -415,16 +469,27 @@ export function auditWorkflows(rootDir = ROOT, options = {}) {
         // Uses: action pin check
         if (typeof step.uses === 'string') {
           const actionRef = step.uses.trim();
-          if (actionRef.startsWith('.') || actionRef.startsWith('$')) {
+          if (actionRef.startsWith('$')) {
+            errors.push(
+              `${file} step action '${actionRef}' is not a valid canonical local action path ('$' prefix is invalid; use './' for same-repository references).`
+            );
+          } else if (actionRef.startsWith('./')) {
             const segments = actionRef.split('/');
             if (
-              !/^\$\/\.github\/actions\/[a-zA-Z0-9._-]+(\/[a-zA-Z0-9._-]+)*$/.test(actionRef) ||
+              !/^\.\/\.github\/actions\/[a-zA-Z0-9._-]+(\/[a-zA-Z0-9._-]+)*$/.test(actionRef) ||
               segments.slice(1).some((seg) => seg === '.' || seg === '..') ||
               actionRef.includes('..') ||
+              actionRef.includes('\\') ||
               actionRef.includes('@')
             ) {
-              errors.push(`${file} step action '${actionRef}' is not a valid canonical local action path (zizmor self-repository rule requires '$/').`);
+              errors.push(
+                `${file} step action '${actionRef}' is not a valid canonical local action path (must start with './.github/actions/' without '@ref').`
+              );
             }
+          } else if (actionRef.startsWith('.')) {
+            errors.push(
+              `${file} step action '${actionRef}' is not a valid canonical local action path (must start with './').`
+            );
           } else {
             const atIndex = actionRef.lastIndexOf('@');
             if (atIndex === -1) {
@@ -512,7 +577,7 @@ export function auditWorkflows(rootDir = ROOT, options = {}) {
         const expectedCheckoutRef = jobKey === 'tag-guard' ? EXPECTED_RELEASE_CHECKOUT_REF : EXPECTED_TAG_GUARD_SHA_REF;
         const expectedCheckoutLabel =
           jobKey === 'tag-guard'
-            ? '${{ github.event.release.tag_name || inputs.tag || github.ref }}'
+            ? "${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}"
             : '${{ needs.tag-guard.outputs.sha }}';
         for (const s of jobSteps) {
           if (s && typeof s === 'object' && typeof s.uses === 'string' && s.uses.trim().startsWith('actions/checkout')) {
@@ -525,8 +590,8 @@ export function auditWorkflows(rootDir = ROOT, options = {}) {
       }
 
       const verifyJob = jobs.verify;
-      if (!verifyJob || typeof verifyJob !== 'object' || verifyJob.uses !== '$/.github/workflows/ci.yml') {
-        errors.push("release.yml verify job must delegate verification via 'uses: $/.github/workflows/ci.yml' (zizmor self-repository rule rejects './').");
+      if (!verifyJob || typeof verifyJob !== 'object' || verifyJob.uses !== './.github/workflows/ci.yml') {
+        errors.push("release.yml verify job must delegate verification via 'uses: ./.github/workflows/ci.yml' ('$' prefix is invalid in GitHub Actions).");
       }
       const verifyRefVal = normalizeExpr(
         verifyJob && typeof verifyJob === 'object' && verifyJob.with && typeof verifyJob.with === 'object'
@@ -757,8 +822,8 @@ export function auditWorkflows(rootDir = ROOT, options = {}) {
 
     if (file === 'pages.yml') {
       const verifyJob = jobs.verify;
-      if (!verifyJob || typeof verifyJob !== 'object' || verifyJob.uses !== '$/.github/workflows/ci.yml') {
-        errors.push("pages.yml verify job must delegate verification via 'uses: $/.github/workflows/ci.yml' (zizmor self-repository rule rejects './').");
+      if (!verifyJob || typeof verifyJob !== 'object' || verifyJob.uses !== './.github/workflows/ci.yml') {
+        errors.push("pages.yml verify job must delegate verification via 'uses: ./.github/workflows/ci.yml' ('$' prefix is invalid in GitHub Actions).");
       }
       if (!verifyJob || typeof verifyJob !== 'object' || !verifyJob.permissions || typeof verifyJob.permissions !== 'object' || verifyJob.permissions.contents !== 'read' || verifyJob.permissions['security-events'] !== 'write') {
         errors.push("pages.yml verify job must explicitly scope permissions (contents: read, security-events: write).");
