@@ -11,9 +11,12 @@ import {
   getCoreCss,
   getCoreMinCss,
   getLayerCss,
+  getLayerMinCss,
   getSrcBaseCss,
   getSrcComponentsCss,
+  getSrcFormsCss,
   getSrcNavCss,
+  getSrcTokensCss,
   getReadme,
   getDemoHtml,
 } from "./helpers/fixtures.mjs";
@@ -24,6 +27,10 @@ import {
   contrastRatio,
   mixSrgb,
   schemeColor,
+  extractLayerBlock,
+  parseCssBlock,
+  splitSelectors,
+  stripCssComments,
   getPicotolTokens,
 } from "./helpers/tokens.mjs";
 
@@ -504,6 +511,189 @@ describe("Component Semantics and Non-Text Affordances", () => {
     }
 
     assert.ok(totalInspected >= 20, `Must inspect at least 20 documented status examples (inspected ${totalInspected})`);
+  });
+
+  test("4-primitive [data-status] parity, zero unscoped [data-status] or [role=alert] hijack, and Shadow DOM :host([data-theme]) parity (Issue #294)", () => {
+    const tokensCss = getSrcTokensCss();
+    const baseCss = getSrcBaseCss();
+    const formsCss = getSrcFormsCss();
+    const compCss = getSrcComponentsCss();
+    const fullCss = getDistCss();
+    const fullMin = getDistMinCss();
+    const coreCss = getCoreCss();
+    const coreMin = getCoreMinCss();
+    const layerCss = getLayerCss();
+    const layerMin = getLayerMinCss();
+
+    // 1. Zero bare [role="alert"] visual hijack in source and compiled CSS
+    for (const [name, css] of [
+      ["src/tokens.css", tokensCss],
+      ["src/base.css", baseCss],
+      ["src/forms.css", formsCss],
+      ["src/components.css", compCss],
+      ["dist/picotol.css", fullCss],
+      ["dist/picotol.min.css", fullMin],
+      ["dist/picotol.core.css", coreCss],
+      ["dist/picotol.core.min.css", coreMin],
+      ["dist/picotol.layer.css", layerCss],
+      ["dist/picotol.layer.min.css", layerMin],
+    ]) {
+      assert.doesNotMatch(
+        stripCssComments(css),
+        /\[role\s*=\s*["']?alert["']?\]/i,
+        `${name} must not style bare [role="alert"] selectors`
+      );
+    }
+
+    // 2. Zero unscoped [data-status] selectors across @layer picotol.components (src + compiled)
+    const allowedStatusScopePrefixes = [
+      ":where(.pt-callout)",
+      ":where(.pt-dot)",
+      ":where(.pt-meter-range)",
+      ":where(.pt-gauge-marker,",
+      "progress[data-status=",
+      ".pt-progress[data-status=",
+      '[role="progressbar"][data-status=',
+      ".pt-meter[data-status=",
+      ".pt-badge[data-status=",
+      ".pt-indicator[data-status=",
+      ".pt-chip[data-status=",
+    ];
+
+    function collectEffectiveStatusSelectors(rule, parentSelectors = null) {
+      if (rule.selector.startsWith("@")) {
+        return rule.rules.flatMap((child) => collectEffectiveStatusSelectors(child, parentSelectors));
+      }
+      const parts = splitSelectors(rule.selector);
+      const effective = parentSelectors
+        ? parentSelectors.flatMap((parent) =>
+            parts.map((part) => (part.includes("&") ? part.replaceAll("&", parent) : `${parent} ${part}`))
+          )
+        : parts;
+      const own = effective.filter((sel) => sel.includes("[data-status"));
+      const nested = rule.rules.flatMap((child) => collectEffectiveStatusSelectors(child, effective));
+      return [...own, ...nested];
+    }
+
+    for (const [name, css] of [
+      ["src/components.css", compCss],
+      ["dist/picotol.css", fullCss],
+      ["dist/picotol.layer.css", layerCss],
+    ]) {
+      const componentsBlock = extractLayerBlock(css, "components");
+      assert.ok(componentsBlock, `${name} must declare @layer picotol.components`);
+      const parsed = parseCssBlock(componentsBlock);
+      const statusSelectors = parsed.rules.flatMap((r) => collectEffectiveStatusSelectors(r, null));
+      assert.ok(statusSelectors.length >= 24, `${name} must define scoped [data-status] selectors across primitives`);
+
+      for (const sel of statusSelectors) {
+        const isScoped = allowedStatusScopePrefixes.some((prefix) => sel.startsWith(prefix));
+        assert.ok(isScoped, `${name} contains unscoped or unexpected [data-status] selector: "${sel}"`);
+      }
+
+      // Non-component layers must not emit [data-status] rules
+      for (const layerName of ["tokens", "reset", "base", "utilities"]) {
+        const block = extractLayerBlock(css, layerName);
+        if (block) {
+          assert.ok(
+            !block.includes("[data-status"),
+            `${name} @layer picotol.${layerName} must not contain [data-status] selectors`
+          );
+        }
+      }
+    }
+
+    // 3. 4-primitive [data-status] parity across ok, info, warning, critical without ARIA role coupling
+    const canonicalStatuses = ["ok", "info", "warning", "critical"];
+    for (const status of canonicalStatuses) {
+      for (const [name, css] of [
+        ["src/components.css", compCss],
+        ["dist/picotol.css", fullCss],
+        ["dist/picotol.layer.css", layerCss],
+      ]) {
+        assert.ok(
+          css.includes(`.pt-progress[data-status="${status}"]`),
+          `${name} must scope [data-status="${status}"] to .pt-progress`
+        );
+        assert.ok(
+          css.includes(`.pt-badge[data-status="${status}"]`) && css.includes(`.pt-indicator[data-status="${status}"]`),
+          `${name} must support [data-status="${status}"] on .pt-badge and .pt-indicator`
+        );
+        assert.ok(
+          css.includes(`[data-status="${status}"]`) &&
+            new RegExp(`:where\\(\\.pt-callout\\)[\\s\\S]*?\\[data-status="${status}"\\]`).test(css),
+          `${name} must support [data-status="${status}"] on .pt-callout`
+        );
+        assert.ok(
+          new RegExp(`:where\\(\\.pt-dot\\)[\\s\\S]*?\\[data-status="${status}"\\]`).test(css),
+          `${name} must support [data-status="${status}"] on .pt-dot`
+        );
+      }
+    }
+
+    // Retain .pt-valid / .pt-invalid form-validation modifiers on badges without shadowed .pt-warning duplicate
+    const parsedComp = parseCssBlock(extractLayerBlock(compCss, "components"));
+    const badgeBaseRule = parsedComp.rules.find(
+      (r) => r.selector.includes(".pt-badge") && r.selector.includes(".pt-indicator")
+    );
+    assert.ok(badgeBaseRule, "src/components.css must define :where(.pt-badge, .pt-indicator) rule");
+    assert.ok(
+      badgeBaseRule.rules.some((r) => r.selector === "&:is(.pt-valid)" && r.declarations["border-color"] === "var(--pt-valid)"),
+      ":where(.pt-badge, .pt-indicator) must retain &:is(.pt-valid) form-validation modifier"
+    );
+    assert.ok(
+      badgeBaseRule.rules.some((r) => r.selector === "&:is(.pt-invalid)" && r.declarations["border-color"] === "var(--pt-invalid)"),
+      ":where(.pt-badge, .pt-indicator) must retain &:is(.pt-invalid) form-validation modifier"
+    );
+    assert.ok(
+      !badgeBaseRule.rules.some((r) => r.selector.includes(".pt-warning")),
+      ":where(.pt-badge, .pt-indicator) must not shadow .pt-badge.pt-warning with a duplicate nested &.pt-warning rule"
+    );
+
+    // 4. Shadow DOM :host([data-theme]) and :host print/base parity for assistive contrast & color-scheme
+    for (const [name, css] of [
+      ["src/tokens.css", tokensCss],
+      ["dist/picotol.css", fullCss],
+      ["dist/picotol.core.css", coreCss],
+      ["dist/picotol.layer.css", layerCss],
+    ]) {
+      assert.ok(
+        css.includes('[data-theme="light"], :host([data-theme="light"]) { color-scheme: light; }') ||
+          /\[data-theme="light"\],\s*:host\(\[data-theme="light"\]\)\s*\{\s*color-scheme:\s*light;\s*\}/.test(css),
+        `${name} must pair [data-theme="light"] with :host([data-theme="light"])`
+      );
+      assert.ok(
+        css.includes('[data-theme="dark"], :host([data-theme="dark"]) { color-scheme: dark; }') ||
+          /\[data-theme="dark"\],\s*:host\(\[data-theme="dark"\]\)\s*\{\s*color-scheme:\s*dark;\s*\}/.test(css),
+        `${name} must pair [data-theme="dark"] with :host([data-theme="dark"])`
+      );
+    }
+
+    for (const [name, css] of [
+      ["src/base.css", baseCss],
+      ["dist/picotol.css", fullCss],
+      ["dist/picotol.core.css", coreCss],
+      ["dist/picotol.layer.css", layerCss],
+    ]) {
+      const baseParsed = parseCssBlock(extractLayerBlock(css, "picotol.base"));
+      const rootHostRule = baseParsed.rules.find(
+        (r) =>
+          r.selector.includes(":root") &&
+          r.selector.includes(":host") &&
+          r.selector.includes(":host([data-theme])") &&
+          r.selector.includes(":where([data-theme])")
+      );
+      assert.ok(rootHostRule, `${name} @layer picotol.base must include :host([data-theme]) alongside :root and :where([data-theme])`);
+      assert.equal(rootHostRule.declarations.background, "var(--pt-bg)");
+      assert.equal(rootHostRule.declarations.color, "var(--pt-color)");
+
+      const printRule = baseParsed.rules.find((r) => r.selector === "@media print");
+      assert.ok(printRule, `${name} @layer picotol.base must include @media print`);
+      assert.ok(
+        printRule.rules.some((r) => splitSelectors(r.selector).includes(":host") && splitSelectors(r.selector).includes(":root")),
+        `${name} @media print must apply light print tokens to :host alongside :root`
+      );
+    }
   });
 });
 
