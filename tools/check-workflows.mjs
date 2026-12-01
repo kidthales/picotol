@@ -19,7 +19,8 @@ export const REQUIRED_RELEASE_ATTEST_SUBJECTS = [
   'dist/sri.json',
 ];
 
-const EXPECTED_RELEASE_CHECKOUT_REF = '${{github.event.release.tag_name||inputs.tag||github.ref}}';
+const EXPECTED_RELEASE_CHECKOUT_REF =
+  "${{github.event.release.tag_name&&format('refs/tags/{0}',github.event.release.tag_name)||inputs.tag&&format('refs/tags/{0}',inputs.tag)||github.ref}}";
 const EXPECTED_TAG_GUARD_SHA_REF = '${{needs.tag-guard.outputs.sha}}';
 const EXPECTED_RELEASE_TAG_ENV = '${{github.event.release.tag_name||inputs.tag}}';
 const EXPECTED_REF_NAME_ENV = '${{github.ref_name}}';
@@ -574,7 +575,7 @@ export function auditWorkflows(rootDir = ROOT, options = {}) {
         const expectedCheckoutRef = jobKey === 'tag-guard' ? EXPECTED_RELEASE_CHECKOUT_REF : EXPECTED_TAG_GUARD_SHA_REF;
         const expectedCheckoutLabel =
           jobKey === 'tag-guard'
-            ? '${{ github.event.release.tag_name || inputs.tag || github.ref }}'
+            ? "${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}"
             : '${{ needs.tag-guard.outputs.sha }}';
         for (const s of jobSteps) {
           if (s && typeof s === 'object' && typeof s.uses === 'string' && s.uses.trim().startsWith('actions/checkout')) {

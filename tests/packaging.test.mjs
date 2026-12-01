@@ -1883,7 +1883,8 @@ jobs:
     assert.equal(dispatchTag?.type, "string", "release.yml workflow_dispatch.inputs.tag must have type: string");
     assert.equal(dispatchTag?.required, false, "release.yml workflow_dispatch.inputs.tag must have required: false");
 
-    const expectedRefNorm = "${{github.event.release.tag_name||inputs.tag||github.ref}}";
+    const expectedRefNorm =
+      "${{github.event.release.tag_name&&format('refs/tags/{0}',github.event.release.tag_name)||inputs.tag&&format('refs/tags/{0}',inputs.tag)||github.ref}}";
     const expectedTagGuardShaNorm = "${{needs.tag-guard.outputs.sha}}";
     assert.equal(
       String(releaseDoc.jobs?.verify?.with?.ref || "").replace(/\s+/g, ""),
@@ -1897,7 +1898,7 @@ jobs:
     assert.equal(
       String(tagGuardCheckout.with?.ref || "").replace(/\s+/g, ""),
       expectedRefNorm,
-      "release.yml job 'tag-guard' actions/checkout must pin ref to ${{ github.event.release.tag_name || inputs.tag || github.ref }}"
+      "release.yml job 'tag-guard' actions/checkout must qualify tag refs with refs/tags/ via format('refs/tags/{0}', ...)"
     );
     for (const jobName of ["publish-npm", "publish-gpr", "attach-assets"]) {
       const jobNeeds = releaseDoc.jobs?.[jobName]?.needs;
@@ -2020,11 +2021,14 @@ jobs:
       }
     );
 
-    // 6c. release.yml actions/checkout missing ref pin (tag-guard and downstream sha-pinned jobs)
+    // 6c. release.yml actions/checkout missing ref pin or unqualified tag ref (tag-guard and downstream sha-pinned jobs)
     withTempWorkflows(
       {
         "release.yml": baseReleaseYml
-          .replace("          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}\n", "")
+          .replace(
+            "          ref: ${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}\n",
+            ""
+          )
           .replaceAll("          ref: ${{ needs.tag-guard.outputs.sha }}\n", ""),
       },
       (tempRoot) => {
@@ -2039,6 +2043,22 @@ jobs:
             `Must reject ${downstreamJob} checkout step missing needs.tag-guard.outputs.sha ref pin`
           );
         }
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replace(
+          "          ref: ${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}\n",
+          "          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}\n"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        assert.ok(
+          errs.some((e) => e.includes("release.yml job 'tag-guard' actions/checkout step must pin 'with.ref'") && e.includes("format('refs/tags/{0}'")),
+          "Must reject unqualified tag-guard checkout ref lacking refs/tags/ qualification"
+        );
       }
     );
 
@@ -2149,7 +2169,10 @@ jobs:
     withTempWorkflows(
       {
         "release.yml": baseReleaseYml
-          .replaceAll("ref: ${{ needs.tag-guard.outputs.sha }}", "ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}")
+          .replaceAll(
+            "ref: ${{ needs.tag-guard.outputs.sha }}",
+            "ref: ${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}"
+          )
           .replaceAll("needs: [tag-guard, verify]", "needs: [verify]"),
       },
       (tempRoot) => {
@@ -2328,7 +2351,7 @@ ${workflowEnv}jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: \${{ github.event.release.tag_name || inputs.tag || github.ref }}
+          ref: \${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
