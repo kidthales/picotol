@@ -81,7 +81,7 @@ npm install @kidthales/picotol
 Each GitHub Release attaches:
 - **`picotol.core.css`, `picotol.core.min.css`, `picotol.css`, `picotol.min.css`, `picotol.layer.css`, `picotol.layer.min.css`**: All 6 standalone CSS distribution bundles for direct download and vendoring.
 - **`LICENSE` & `NOTICE`**: MIT license and third-party BSD-3 / MIT attribution notices.
-- **`picotol-v<version>.zip`**: Offline bundle with all 6 CSS builds, tokens, palette JSON, SRI manifest, demo, `LICENSE`, and `NOTICE`.
+- **`picotol-v<version>.zip`**: Offline bundle with all 6 CSS builds, tokens, palette JSON, SRI manifest (`sri.json`), artifact manifest (`manifest.json`), demo, `LICENSE`, and `NOTICE`.
 - **`dist/SHA256SUMS.txt`**: Cryptographic SHA-256 checksum manifest covering every uploaded release asset.
 - **`dist/manifest.json`**: Structured machine-readable release artifact manifest (`sha256`, `size_bytes`) for automated vendoring and CI pipelines.
 - **`dist/sri.json`**: W3C Subresource Integrity metadata (`sha384-...`).
@@ -131,24 +131,36 @@ When serving from CDNs, assert SRI digests from `dist/sri.json`:
 
 ### Usage
 
-#### 1. Bundler Import (Vite / Astro / Next / Webpack)
+#### 1. Bundler Import (Vite / Astro / Next / Webpack) & Subpath Exports
+
+All 8 CSS subpaths declare `"style"` export conditions before `"default"` (with physical `dist/picotol.layer*.css` files retained for `1.x` CDN `<link>` stability), and all 3 JSON subpaths ship scoped TypeScript declarations (`types/*.d.ts`):
 
 ```js
-// Full bundle (Core + Components)
+// Full bundle (Core + Components; use /css for unminified expanded CSS)
 import "@kidthales/picotol";
+import "@kidthales/picotol/css";
 
-// Opt-in layered bundle for host @layer integration
+// Opt-in layered bundle for host @layer integration (/layer/css for expanded)
 import "@kidthales/picotol/layer";
+import "@kidthales/picotol/layer/css";
 
-// Core-only bundle (Landmarks, Typography, Forms, Nav)
+// Core-only bundle (Landmarks, Typography, Forms, Nav; /core/css for expanded)
 import "@kidthales/picotol/core";
+import "@kidthales/picotol/core/css";
 
-// Semantic design tokens (--pt-*)
+// Semantic design tokens (--pt-*) and raw Paul Tol palette constants (--tol-*)
 import "@kidthales/picotol/tokens";
-
-// Raw Paul Tol palette constants (--tol-*)
 import "@kidthales/picotol/palettes";
 ```
+
+```ts
+// Typed JSON subpath exports (types/palette-data.d.ts, types/sri.d.ts, types/manifest.d.ts)
+import paletteData from "@kidthales/picotol/palette-data";
+import sriManifest from "@kidthales/picotol/sri";
+import artifactManifest from "@kidthales/picotol/manifest";
+```
+
+`./package.json` is also exported for tooling metadata resolution. See [ADR 0002](docs/adr/0002-v1.0-public-contract-freeze.md) for the frozen `v1.0` package export contract.
 
 ### 1b. CSS `@layer` Cascade Integration
 
@@ -197,10 +209,23 @@ import "@kidthales/picotol/palettes";
 
 ### 3. Runtime Theme & Accent Switching
 
-Switch themes or accents dynamically on `<html>` or any subtree container:
+Switch themes or accents dynamically on `<html>`, any Light DOM subtree container, or a Web Component Shadow Root (`:host`):
 
 - **`data-theme`**: `"light"` | `"dark"` (omit to follow OS `prefers-color-scheme`)
 - **`data-accent`**: `"blue"` (default) | `"cyan"` | `"purple"` | `"magenta"` (non-semantic 4-accent suite; `green`, `yellow`, `red` reserved for operational status; `teal`, `indigo` retired for contrast safety)
+
+#### Shadow DOM & Web Component Scoping (`:host(...)`)
+
+`@kidthales/picotol` mirrors Light DOM root/subtree hooks onto Shadow DOM host selectors so stylesheets adopted inside Web Component Shadow Roots (`adoptedStyleSheets` or `<link>`) respond identically to host attributes and classes:
+
+- **Base & Theme**: `:host`, `:host([data-theme="light"])`, `:host([data-theme="dark"])`, and `@media print` `:host` light-mode defaults.
+- **Accents**: `:host([data-accent])` and `:host([data-accent="blue"])` / `"cyan"` / `"purple"` / `"magenta"`.
+- **Density**: `:host([data-density="compact"])` / `:host(.pt-compact)` and `:host([data-density="tight"])` / `:host(.pt-tight)` across tokens, cards, progress tracks, and copy pills/chips.
+
+```html
+<!-- Attributes set on custom element host match :host([data-*]) inside Shadow DOM -->
+<status-panel data-theme="dark" data-accent="cyan" data-density="compact"></status-panel>
+```
 
 #### Accent Ladders & Cross-Scheme Calibration
 
@@ -653,17 +678,21 @@ Apply `.pt-skeleton` or `[aria-busy="true"].pt-skeleton` to preserve layout dime
 
 ### 4. Semantic Callouts & Status Badges
 
-Callouts and status badges require explicit classes (`.pt-callout`, `.pt-badge`, `.pt-indicator`):
+Callouts and status badges require explicit classes (`.pt-callout`, `.pt-badge`, `.pt-indicator`). All four operational status primitives—`.pt-callout`, `.pt-dot`, `.pt-progress` (`progress`, `[role="progressbar"]`, `.pt-meter`), and `.pt-badge` / `.pt-indicator` / `.pt-chip`—share unified `[data-status="ok|info|warning|critical"]` attribute parity alongside their `pt-` modifier classes:
 
 ```html
-<!-- Callout Banners -->
+<!-- Callout Banners ([data-status] or .pt-callout-*) -->
 <aside class="pt-callout"><p>System update completed.</p></aside>
-<aside class="pt-callout pt-callout-ok"><p>All checks passed.</p></aside>
+<aside class="pt-callout" data-status="ok"><p>All checks passed.</p></aside>
+<aside class="pt-callout pt-callout-info"><p>Maintenance window scheduled.</p></aside>
+<aside class="pt-callout" data-status="warning"><p>Elevated queue latency.</p></aside>
 <div class="pt-callout pt-callout-critical" role="alert"><p>Authentication timeout.</p></div>
 
 <!-- Status Badges -->
 <span class="pt-badge">Draft</span>
 <span class="pt-badge" data-status="ok">Healthy</span>
+<span class="pt-badge" data-status="info">Syncing</span>
+<span class="pt-badge" data-status="warning">Degraded</span>
 <span class="pt-badge" data-status="critical">Error</span>
 ```
 
@@ -717,7 +746,7 @@ All status badges and indicators default to `font-variant-numeric: tabular-nums`
 <span class="pt-tabular pt-tabular--align-end">42,810 ops/sec</span>
 ```
 
-High-density status dots (`.pt-dot`, `.pt-dot--ok`, `.pt-dot--warning`, `.pt-dot--critical`, `.pt-dot--info`) map directly to the qualitative color ladder with WCAG 2.2 §1.4.11 contrast compliance ($\ge 3:1$) and Windows High Contrast support (`forced-colors: active`):
+High-density status dots (`.pt-dot`) support both BEM modifiers (`.pt-dot--ok`, `.pt-dot--info`, `.pt-dot--warning`, `.pt-dot--critical`) and unified `[data-status="ok|info|warning|critical|idle|neutral"]` attributes, mapping directly to the qualitative color ladder with WCAG 2.2 §1.4.11 contrast compliance ($\ge 3:1$) and Windows High Contrast support (`forced-colors: active`):
 
 ```html
 <!-- Standalone Status Dots (.pt-dot primitive) -->
@@ -725,6 +754,10 @@ High-density status dots (`.pt-dot`, `.pt-dot--ok`, `.pt-dot--warning`, `.pt-dot
 <span class="pt-dot pt-dot--warning"></span> Degraded
 <span class="pt-dot pt-dot--critical"></span> Critical
 <span class="pt-dot pt-dot--info"></span> In Flight
+<span class="pt-dot" data-status="ok"></span> Healthy ([data-status])
+<span class="pt-dot" data-status="info"></span> Syncing ([data-status])
+<span class="pt-dot" data-status="warning"></span> Degraded ([data-status])
+<span class="pt-dot" data-status="critical"></span> Outage ([data-status])
 <span class="pt-dot" data-status="idle"></span> Idle
 <span class="pt-dot"></span> Neutral Default
 
@@ -855,9 +888,12 @@ For narrow IDE corridors ($\le 360\text{px}$) and compact viewports, equal-fill 
   </div>
 </div>
 
-<!-- Determinate Progress Bars with Status Modifiers -->
+<!-- Determinate Progress Bars with Status Modifiers & [data-status] -->
 <div class="pt-progress pt-progress-ok" role="progressbar" aria-valuenow="100">
   <div class="pt-progress-fill" style="width: 100%;"></div>
+</div>
+<div class="pt-progress pt-progress-info" data-status="info" role="progressbar" aria-valuenow="80">
+  <div class="pt-progress-fill" style="width: 80%;"></div>
 </div>
 <div class="pt-progress pt-progress-warning" role="progressbar" aria-valuenow="65" aria-valuemin="0" aria-valuemax="100">
   <div class="pt-progress-fill" style="width: 65%;"></div>
@@ -869,7 +905,7 @@ For narrow IDE corridors ($\le 360\text{px}$) and compact viewports, equal-fill 
 
 ### 4g. Cascading Compact Density (`[data-density="compact"]`)
 
-For data-dense applications, dashboards, and narrow IDE corridors, apply `[data-density="compact"]` (or `.pt-compact`) to any container or `<html>`/`<body>` element. In `@kidthales/picotol`, compact density cascades deep into interactive components and layout systems:
+For data-dense applications, dashboards, and narrow IDE corridors, apply `[data-density="compact"]` (or `.pt-compact`, including Shadow DOM `:host([data-density="compact"])` / `:host(.pt-compact)`) to any container, custom element host, or `<html>`/`<body>` element. In `@kidthales/picotol`, compact density cascades deep into interactive components and layout systems:
 
 - **Form Controls**: Reduces vertical and horizontal padding on `input`, `select`, `textarea`, and buttons via `--pt-form-y: 0.25rem;` and `--pt-form-x: 0.5rem;`.
 - **Tables**: Tightens cell padding (`th, td`) via `--pt-table-cell-padding-block: 0.25rem;` and `--pt-table-cell-padding-inline: 0.5rem;`.
@@ -903,7 +939,7 @@ For data-dense applications, dashboards, and narrow IDE corridors, apply `[data-
 
 ### 4h. Ultra-Compact Density (`[data-density="tight"]`) & Dense Cards (`.pt-card--dense`)
 
-For highly constrained embedding contexts—such as IDE auxiliary toolbars, webviews, and embedded status sidebars (< 300px width)—`@kidthales/picotol` provides an ultra-dense modifier:
+For highly constrained embedding contexts—such as IDE auxiliary toolbars, webviews, and embedded status sidebars (< 300px width)—`@kidthales/picotol` provides an ultra-dense modifier (`[data-density="tight"]` or `.pt-tight`, including Shadow DOM `:host([data-density="tight"])` / `:host(.pt-tight)`):
 
 - **Token Overrides**: Sets `--pt-spacing: 0.25rem;`, `--pt-card-padding: 0.25rem;`, `--pt-grid-gap: 0.25rem;`, `--pt-line-height: 1.25;`, and typography scaling via `font-size: var(--pt-font-size-xs);`.
 - **Form & Table Controls**: Tightens cell padding to `0.125rem 0.375rem`, form padding to `0.125rem 0.375rem`, and button padding to `0.125rem 0.375rem`.
