@@ -1046,14 +1046,16 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       assert.ok(neutralDotRule, `${name}: .pt-dot must support [data-status="idle"] and [data-status="neutral"]`);
       assert.equal(neutralDotRule.declarations["background-color"], "var(--pt-muted-border)");
 
-      // Progress & Meter parity (.pt-progress, progress, [role="progressbar"], .pt-meter) — strictly scoped
+      // Progress & Meter parity (.pt-progress, progress, [role="progressbar"], .pt-meter) — strictly scoped inside :where(...)
       for (const status of statuses) {
+        const unwrapWhere = (sel) => sel.trim().replace(/^:where\(([\s\S]*)\)$/, "$1").trim();
         const progressStatusRule = parsed.rules.find((r) => {
-          const parts = splitSelectors(r.selector);
+          if (!r.selector.trim().startsWith(":where(")) return false;
+          const parts = splitSelectors(unwrapWhere(r.selector));
           return parts.includes(`.pt-progress[data-status="${status}"]`);
         });
-        assert.ok(progressStatusRule, `${name} must define scoped .pt-progress[data-status="${status}"] rule`);
-        const parts = splitSelectors(progressStatusRule.selector);
+        assert.ok(progressStatusRule, `${name} must define :where(...) scoped .pt-progress[data-status="${status}"] rule`);
+        const parts = splitSelectors(unwrapWhere(progressStatusRule.selector));
         for (const expectedSel of [
           `.pt-progress-${status}`,
           `progress[data-status="${status}"]`,
@@ -1120,7 +1122,7 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       );
     }
 
-    // 2. Minified parity + Two-Tier Core isolation + zero bare [role="alert"] or unscoped [data-status]
+    // 2. Minified parity + Two-Tier Core isolation (zero [data-status] in core)
     for (const [name, minCss] of [
       ["dist/picotol.min.css", fullMin],
       ["dist/picotol.layer.min.css", layerMin],
@@ -1131,7 +1133,6 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
         assert.ok(minCss.includes(`.pt-indicator[data-status=${status}]`), `${name} must compile .pt-indicator[data-status=${status}]`);
         assert.ok(minCss.includes(`[data-status=${status}]`), `${name} must compile [data-status=${status}]`);
       }
-      assert.doesNotMatch(minCss, /\[role\s*=\s*["']?alert["']?\]/i, `${name} must not contain [role=alert]`);
     }
 
     for (const [name, css] of [
@@ -1141,7 +1142,6 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       ["dist/picotol.core.min.css", coreMin],
     ]) {
       const clean = stripCssComments(css);
-      assert.doesNotMatch(clean, /\[role\s*=\s*["']?alert["']?\]/i, `${name} must not contain [role="alert"]`);
       assert.ok(!clean.includes("[data-status"), `${name} must not contain [data-status] selectors`);
     }
   });

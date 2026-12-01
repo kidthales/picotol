@@ -19,8 +19,9 @@ import {
   lintDemoHtml,
   runLint,
   stripCssCommentsAndStrings,
+  extractClassesFromAst,
   lintClassNamingConventions,
-  lintDeprecatedSelectorAnnotations,
+  lintDeprecatedSelectors,
   DEPRECATED_CUSTOM_PROPERTIES,
 } from '../tools/lint.mjs';
 import {
@@ -371,21 +372,36 @@ test('tools/lint.mjs: fixture tests for lintCssSnippet and runLint', () => {
   ]);
   assert.deepEqual(lintClassNamingConventions(badPrefixCss, 'fixtures/other.css'), []);
 
+  // Shadow DOM :host(...) and ::slotted(...) class extraction (Issue #294)
+  const shadowDomPrefixCss = `:host(.pt-compact) { color: #4477AA; } :host(.bad-host) { color: #4477AA; } ::slotted(.pt-badge) { color: #4477AA; } ::slotted(.bad-slot) { color: #4477AA; }`;
+  assert.deepEqual(lintClassNamingConventions(shadowDomPrefixCss, 'src/components.css'), [
+    '[src/components.css] Invalid public class ".bad-host" (must be pt- prefixed)',
+    '[src/components.css] Invalid public class ".bad-slot" (must be pt- prefixed)',
+  ]);
+  assert.equal(typeof extractClassesFromAst, 'function');
+
   // Deprecated status & dot selector fail-closed gate (Issue #208, #227, #293)
   const unannotatedStatusCss = `.pt-progress-success { color: #4477AA; }`;
   assert.deepEqual(
-    lintDeprecatedSelectorAnnotations(unannotatedStatusCss, 'src/components.css'),
+    lintDeprecatedSelectors(unannotatedStatusCss, 'src/components.css'),
     ['[src/components.css:1] Deprecated v0.5/v0.6 selector is forbidden (even with @deprecated annotation): ".pt-progress-success { color: #4477AA; }"']
   );
   const annotatedStatusCss = `/* @deprecated: removed in v0.7.0 */\n.pt-progress-success { color: #4477AA; }`;
   assert.deepEqual(
-    lintDeprecatedSelectorAnnotations(annotatedStatusCss, 'src/components.css'),
+    lintDeprecatedSelectors(annotatedStatusCss, 'src/components.css'),
     ['[src/components.css:2] Deprecated v0.5/v0.6 selector is forbidden (even with @deprecated annotation): ".pt-progress-success { color: #4477AA; }"']
   );
   const inlineAnnotatedStatusCss = `/* @deprecated */ .pt-callout-danger { color: #4477AA; } /* trailing */`;
   assert.deepEqual(
-    lintDeprecatedSelectorAnnotations(inlineAnnotatedStatusCss, 'src/components.css'),
+    lintDeprecatedSelectors(inlineAnnotatedStatusCss, 'src/components.css'),
     ['[src/components.css:1] Deprecated v0.5/v0.6 selector is forbidden (even with @deprecated annotation): ".pt-callout-danger { color: #4477AA; }"']
+  );
+
+  // Minified dist CSS reports selector snippet rather than :1
+  const minifiedDistBadCss = `@layer picotol.tokens{:root{--pt-color:#000}}.pt-ok{color:#000}.pt-progress-success,.other{color:#4477AA}`;
+  assert.deepEqual(
+    lintDeprecatedSelectors(minifiedDistBadCss, 'dist/picotol.min.css'),
+    ['[dist/picotol.min.css] Deprecated v0.5/v0.6 selector is forbidden: ".pt-progress-success,.other"']
   );
 
   for (const deprecatedSel of [
@@ -401,7 +417,7 @@ test('tools/lint.mjs: fixture tests for lintCssSnippet and runLint', () => {
   ]) {
     const annotated = `/* @deprecated: removed in v0.7.0 */\n${deprecatedSel}`;
     assert.ok(
-      lintDeprecatedSelectorAnnotations(annotated, 'src/components.css').length > 0,
+      lintDeprecatedSelectors(annotated, 'src/components.css').length > 0,
       `Must fail closed even with @deprecated for: ${deprecatedSel}`
     );
     assert.ok(
@@ -412,7 +428,7 @@ test('tools/lint.mjs: fixture tests for lintCssSnippet and runLint', () => {
 
   // Comments mentioning deprecated selectors must not trigger false positives
   const commentOnlyCss = `/* Legacy .status-dot and [data-status="backlog"] were removed in v0.7.0 */\n.pt-dot { color: #4477AA; }\n@keyframes pt-pulse { from { opacity: 1; } to { opacity: 0.5; } }`;
-  assert.deepEqual(lintDeprecatedSelectorAnnotations(commentOnlyCss, 'src/components.css'), []);
+  assert.deepEqual(lintDeprecatedSelectors(commentOnlyCss, 'src/components.css'), []);
 
   const incompleteDistCss = `:focus-visible { outline: 2px solid #4477AA; } .pt-skip-to-content {} .pt-sr-only {}`;
   const distRuleErrors = lintDistAccessibilityRules(incompleteDistCss, 'fixtures/dist.css');

@@ -135,16 +135,34 @@ export function lintClassNamingConventions(content, filename = 'snippet.css') {
   return errors;
 }
 
-export function lintDeprecatedSelectorAnnotations(content, filename = 'snippet.css') {
+export function lintDeprecatedSelectors(content, filename = 'snippet.css') {
   const errors = [];
   const normFilename = filename.replaceAll('\\', '/');
   if (!normFilename.startsWith('src/') && !normFilename.startsWith('dist/')) return errors;
 
   const stripped = scanCssCommentsAndLiterals(content, { replaceStrings: false, preserveCommentNewlines: true });
-  const lines = stripped.split(/\r?\n/);
   const deprecatedSelectorTokenRe =
     /(?:\.(?:pt-)?status-dot\b|\.pt-(?:progress|callout|dot)--(?:success|danger)\b|\.pt-(?:progress|callout)-(?:success|danger)\b|\.pt-pulse\b|(?<![a-zA-Z0-9_$-])\.(?:success|danger|pulse)\b|\[data-status=(?:["'](?:success|danger|backlog|no-status|valid|invalid)["']|(?:success|danger|backlog|no-status|valid|invalid)\b)\])/;
 
+  if (normFilename.startsWith('dist/')) {
+    const globalRe = new RegExp(deprecatedSelectorTokenRe.source, 'g');
+    const seenSnippets = new Set();
+    for (const match of stripped.matchAll(globalRe)) {
+      const idx = match.index;
+      const before = stripped.slice(0, idx);
+      const start = Math.max(before.lastIndexOf('{'), before.lastIndexOf('}'), before.lastIndexOf(';')) + 1;
+      const nextBrace = stripped.indexOf('{', idx + match[0].length);
+      const rawEnd = nextBrace === -1 ? stripped.length : nextBrace;
+      const rawSnippet = stripped.slice(start, rawEnd).replace(/\s+/g, ' ').trim();
+      const snippet = rawSnippet.length > 120 ? `${rawSnippet.slice(0, 120)}...` : rawSnippet;
+      if (seenSnippets.has(snippet)) continue;
+      seenSnippets.add(snippet);
+      errors.push(`[${filename}] Deprecated v0.5/v0.6 selector is forbidden: "${snippet}"`);
+    }
+    return errors;
+  }
+
+  const lines = stripped.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     const trimmed = lines[i].trim();
     if (!trimmed) continue;
@@ -507,8 +525,8 @@ export function lintCssSnippet(content, filename = 'snippet.css', opts = {}) {
   // 7. Canonical class prefix convention (Issue #214)
   errors.push(...lintClassNamingConventions(content, filename));
 
-  // 8. Deprecated status selector annotation gate (ADR 0001 §3, Issue #208)
-  errors.push(...lintDeprecatedSelectorAnnotations(content, filename));
+  // 8. Deprecated status & dot selector fail-closed gate (ADR 0001 §3, Issue #208, #293)
+  errors.push(...lintDeprecatedSelectors(content, filename));
 
   return errors;
 }
@@ -1228,7 +1246,7 @@ export function runLint() {
         errors.push(`[dist/${f}] Deprecated layer "picotol.legacy" must not appear in distribution builds.`);
       }
       errors.push(...lintClassNamingConventions(distContent, `dist/${f}`));
-      errors.push(...lintDeprecatedSelectorAnnotations(distContent, `dist/${f}`));
+      errors.push(...lintDeprecatedSelectors(distContent, `dist/${f}`));
     }
   }
 

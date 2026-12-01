@@ -97,8 +97,8 @@
     }
   }
 
-  /* 3. Dropdown & Native Popover (details.pt-dropdown, .pt-popover, .pt-dropdown) */
-  :where(details.pt-dropdown, .pt-popover, .pt-dropdown) {
+  /* 3. Dropdown & Native Popover (details.pt-dropdown, .pt-popover, details[role="menu"]) */
+  :where(details.pt-dropdown, .pt-popover, .pt-dropdown, details[role="menu"]) {
     position: relative;
     border: 0;
     padding: 0;
@@ -502,38 +502,46 @@
     --pt-progress-height: 0.375rem;
   }
 
-  .pt-progress-ok,
-  progress[data-status="ok"],
-  .pt-progress[data-status="ok"],
-  [role="progressbar"][data-status="ok"],
-  .pt-meter[data-status="ok"] {
+  :where(
+    .pt-progress-ok,
+    progress[data-status="ok"],
+    .pt-progress[data-status="ok"],
+    [role="progressbar"][data-status="ok"],
+    .pt-meter[data-status="ok"]
+  ) {
     --pt-progress-fill: var(--pt-status-ok-fg);
     --pt-marker-color: var(--pt-status-ok-fg);
   }
 
-  .pt-progress-info,
-  progress[data-status="info"],
-  .pt-progress[data-status="info"],
-  [role="progressbar"][data-status="info"],
-  .pt-meter[data-status="info"] {
+  :where(
+    .pt-progress-info,
+    progress[data-status="info"],
+    .pt-progress[data-status="info"],
+    [role="progressbar"][data-status="info"],
+    .pt-meter[data-status="info"]
+  ) {
     --pt-progress-fill: var(--pt-status-info-fg);
     --pt-marker-color: var(--pt-status-info-fg);
   }
 
-  .pt-progress-warning,
-  progress[data-status="warning"],
-  .pt-progress[data-status="warning"],
-  [role="progressbar"][data-status="warning"],
-  .pt-meter[data-status="warning"] {
+  :where(
+    .pt-progress-warning,
+    progress[data-status="warning"],
+    .pt-progress[data-status="warning"],
+    [role="progressbar"][data-status="warning"],
+    .pt-meter[data-status="warning"]
+  ) {
     --pt-progress-fill: var(--pt-status-warning-fg);
     --pt-marker-color: var(--pt-status-warning-fg);
   }
 
-  .pt-progress-critical,
-  progress[data-status="critical"],
-  .pt-progress[data-status="critical"],
-  [role="progressbar"][data-status="critical"],
-  .pt-meter[data-status="critical"] {
+  :where(
+    .pt-progress-critical,
+    progress[data-status="critical"],
+    .pt-progress[data-status="critical"],
+    [role="progressbar"][data-status="critical"],
+    .pt-meter[data-status="critical"]
+  ) {
     --pt-progress-fill: var(--pt-status-critical-fg);
     --pt-marker-color: var(--pt-status-critical-fg);
   }

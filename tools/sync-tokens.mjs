@@ -148,6 +148,8 @@ export function buildTokensCss(snapshot = loadSnapshot()) {
     return list.find((c) => c.name === nameOrIndex).hex;
   };
 
+  // :host([data-accent="blue"]) and :host([data-accent]) intentionally raise specificity to (0,2,0)
+  // over bare :host (0,1,0) so explicit host attributes beat consumer :host defaults.
   const lines = [
     '@layer picotol.tokens, picotol.reset, picotol.base, picotol.components, picotol.utilities;',
     '@layer picotol.tokens {',
