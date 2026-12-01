@@ -226,6 +226,8 @@ jobs:
             dist/SHA256SUMS.txt
             dist/manifest.json
             dist/sri.json
+            LICENSE
+            NOTICE
           create-storage-record: false
 
       - name: Upload release assets to GitHub Release

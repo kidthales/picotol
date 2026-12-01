@@ -17,6 +17,8 @@ export const REQUIRED_RELEASE_ATTEST_SUBJECTS = [
   'dist/SHA256SUMS.txt',
   'dist/manifest.json',
   'dist/sri.json',
+  'LICENSE',
+  'NOTICE',
 ];
 
 const EXPECTED_RELEASE_CHECKOUT_REF =

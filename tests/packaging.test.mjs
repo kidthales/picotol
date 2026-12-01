@@ -1287,6 +1287,8 @@ describe("GitHub Actions CI and Release Workflows", () => {
       "dist/SHA256SUMS.txt",
       "dist/manifest.json",
       "dist/sri.json",
+      "LICENSE",
+      "NOTICE",
     ]) {
       assert.ok(
         releaseParsed.jobs["attach-assets"].includes(requiredAttestSubject),
@@ -1851,7 +1853,7 @@ jobs:
     });
   });
 
-  test("release.yml and ci.yml enforce prerelease channel routing, tag-locked checkouts, 10-artifact attestations, and Epic PR CI (Issue #291)", (t) => {
+  test("release.yml and ci.yml enforce prerelease channel routing, tag-locked checkouts, 12-asset attestations, and Epic PR CI (Issue #291, #309)", (t) => {
     const workflowDir = path.join(ROOT, ".github", "workflows");
     const ciDoc = YAML.parse(fs.readFileSync(path.join(workflowDir, "ci.yml"), "utf8"));
     const releaseDoc = YAML.parse(fs.readFileSync(path.join(workflowDir, "release.yml"), "utf8"));
@@ -1959,7 +1961,7 @@ jobs:
       assert.match(pubStep.run, /npm publish[^\n]*--tag "\$DIST_TAG"/, `release.yml ${pubJob} must pass --tag "$DIST_TAG"`);
     }
 
-    // 5. Live release.yml attach-assets clean-tree guard, TAG_NAME resolution, and 10-artifact attestation
+    // 5. Live release.yml attach-assets clean-tree guard, TAG_NAME resolution, and 12-asset attestation
     const attachSteps = releaseDoc.jobs?.["attach-assets"]?.steps || [];
     const cleanGuardStep = attachSteps.find(
       (s) => typeof s?.run === "string" && s.run.includes("git status --porcelain")
@@ -1970,10 +1972,15 @@ jobs:
     );
     assert.ok(attestStep, "release.yml attach-assets must contain actions/attest step");
     const subjectEntries = String(attestStep.with?.["subject-path"] || "").trim().split(/\s+/);
+    assert.ok(
+      REQUIRED_RELEASE_ATTEST_SUBJECTS.includes("LICENSE") &&
+        REQUIRED_RELEASE_ATTEST_SUBJECTS.includes("NOTICE"),
+      "REQUIRED_RELEASE_ATTEST_SUBJECTS must include LICENSE and NOTICE for 12-asset attestation coverage"
+    );
     assert.deepEqual(
       subjectEntries,
       REQUIRED_RELEASE_ATTEST_SUBJECTS,
-      "release.yml actions/attest subject-path must cover all 10 generated release artifacts"
+      "release.yml actions/attest subject-path must cover all 12 uploaded release assets"
     );
     assert.deepEqual(auditWorkflows(ROOT), [], "auditWorkflows must pass cleanly on repository workflows");
 
@@ -2113,6 +2120,26 @@ jobs:
         assert.ok(
           errs.some((e) => e.includes("with.subject-path' must include 'dist/picotol*.css'")),
           "Must reject attach-assets actions/attest omitting dist/picotol*.css"
+        );
+      }
+    );
+
+    // 6f-attest-legal. release.yml attach-assets omitting LICENSE and NOTICE from actions/attest (#309)
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml
+          .replace("            LICENSE\n", "")
+          .replace("            NOTICE\n", ""),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        assert.ok(
+          errs.some((e) => e.includes("with.subject-path' must include 'LICENSE'")),
+          "Must reject attach-assets actions/attest omitting LICENSE"
+        );
+        assert.ok(
+          errs.some((e) => e.includes("with.subject-path' must include 'NOTICE'")),
+          "Must reject attach-assets actions/attest omitting NOTICE"
         );
       }
     );
@@ -2429,6 +2456,8 @@ ${publishNpmBlock}  publish-gpr:
             dist/SHA256SUMS.txt
             dist/manifest.json
             dist/sri.json
+            LICENSE
+            NOTICE
           create-storage-record: false
       - env:
           RELEASE_TAG: \${{ github.event.release.tag_name || inputs.tag }}

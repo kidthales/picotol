@@ -1056,6 +1056,8 @@ jobs:
             dist/SHA256SUMS.txt
             dist/manifest.json
             dist/sri.json
+            LICENSE
+            NOTICE
       - env:
           RELEASE_TAG: \${{ github.event.release.tag_name || inputs.tag }}
           REF_NAME: \${{ github.ref_name }}
