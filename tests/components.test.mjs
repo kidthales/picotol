@@ -4340,6 +4340,38 @@ describe("Negative Inputs and Boundary Edge Cases", () => {
       const bottomMargin = getDeclaration(bottomRule, "margin-block-end");
       assert.equal(bottomMargin?.value?.value?.value?.unit, "rem", `${label}: margin-block-end must use rem`);
       assert.ok(bottomMargin?.value?.value?.value?.value >= 1.5, `${label}: margin-block-end must reserve >= 1.5rem`);
+
+      // Negative & boundary assertions: top-only and bottom-only reservations must remain decoupled
+      assert.equal(
+        getDeclaration(topRule, "margin-block-end"),
+        null,
+        `${label}: top label rule must not reserve margin-block-end`
+      );
+      assert.equal(
+        getDeclaration(bottomRule, "margin-block-start"),
+        null,
+        `${label}: bottom label rule must not reserve margin-block-start`
+      );
     }
+
+    // Two-tier isolation & demo workaround removal negative assertions
+    const coreAst = parseLightningAst(getCoreCss(), "dist/picotol.core.css");
+    assert.equal(
+      coreAst.styleRules.some((r) =>
+        r.selectors.some((sel) =>
+          selectorHasPseudoClass(sel, "where", (c) =>
+            c.selectors?.some((s) => selectorHasClass(s, "pt-meter") && selectorHasPseudoClass(s, "has"))
+          )
+        )
+      ),
+      false,
+      "dist/picotol.core.css must not include :where(.pt-meter:has(...)) extended component rules"
+    );
+    const demoHtml = getDemoHtml();
+    assert.equal(
+      /class="pt-meter[^"]*"[^>]*style="margin-top:/.test(demoHtml),
+      false,
+      "dist/demo/index.html must not retain obsolete inline style=\"margin-top:...\" workarounds on .pt-meter"
+    );
   });
 });
