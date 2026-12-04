@@ -61,10 +61,22 @@ function checkNpmCiIgnoreScripts(step, stepLabel, permDesc, errors) {
 
 function checkForbiddenEnvBindings(envObj, forbiddenKeys, contextLabel, errors) {
   if (!envObj || typeof envObj !== 'object' || Array.isArray(envObj)) return;
-  const upperForbidden = new Set(forbiddenKeys.map((k) => k.toUpperCase()));
+  const upperForbidden = forbiddenKeys.map((k) => k.toUpperCase());
+  const upperForbiddenSet = new Set(upperForbidden);
   for (const key of Object.keys(envObj)) {
-    if (upperForbidden.has(key.toUpperCase()) || /^NPM_CONFIG_.*_AUTHTOKEN$/i.test(key)) {
+    if (upperForbiddenSet.has(key.toUpperCase()) || /^NPM_CONFIG_.*_AUTHTOKEN$/i.test(key)) {
       errors.push(`${contextLabel} must not bind forbidden env '${key}' (tokenless OIDC required).`);
+      continue;
+    }
+    const rawVal = envObj[key];
+    if (rawVal === undefined || rawVal === null) continue;
+    const valStr = String(rawVal);
+    const upperVal = valStr.toUpperCase();
+    const matchedForbidden = upperForbidden.find((fk) => upperVal.includes(fk));
+    if (matchedForbidden || /NPM_CONFIG_[A-Z0-9_]*_AUTHTOKEN/i.test(valStr)) {
+      errors.push(
+        `${contextLabel} env '${key}' must not reference forbidden token '${matchedForbidden || 'NPM_CONFIG_*_AUTHTOKEN'}' in value (tokenless OIDC required).`
+      );
     }
   }
 }

@@ -2833,6 +2833,27 @@ ${publishNpmBlock}  publish-gpr:
         },
         expected: "must not reference secret 'secrets.PUBLISH_KEY'",
       },
+      {
+        name: "non-secrets vars.NPM_TOKEN via step.env value",
+        opts: {
+          stepEnv: "        env:\n          CUSTOM_VAR: ${{ vars.NPM_TOKEN }}\n",
+        },
+        expected: "must not reference forbidden token 'NPM_TOKEN' in value",
+      },
+      {
+        name: "non-secrets vars.NODE_AUTH_TOKEN via job.env value",
+        opts: {
+          jobEnv: "    env:\n      CUSTOM_VAR: ${{ vars.NODE_AUTH_TOKEN }}\n",
+        },
+        expected: "must not reference forbidden token 'NODE_AUTH_TOKEN' in value",
+      },
+      {
+        name: "non-secrets vars.NPM_CONFIG_REGISTRY_AUTHTOKEN via workflow.env value",
+        opts: {
+          workflowEnv: "env:\n  CUSTOM_VAR: ${{ vars.NPM_CONFIG_REGISTRY_AUTHTOKEN }}\n",
+        },
+        expected: "must not reference forbidden token 'NPM_CONFIG_*_AUTHTOKEN' in value",
+      },
     ];
 
     for (const tc of negativeCases) {
