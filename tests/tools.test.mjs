@@ -1154,7 +1154,7 @@ jobs:
           ASSETS_STATUS: \${{ needs.attach-assets.result == 'skipped' && 'skipped' || 'ok' }}
           RELEASE_TAG: \${{ github.event.release.tag_name || inputs.tag }}
           REF_NAME: \${{ github.ref_name }}
-          SHA: \${{ needs.tag-guard.outputs.sha || github.sha }}
+          SHA: \${{ needs.tag-guard.outputs.sha || 'unverified' }}
         run: |
           TAG_NAME="\${RELEASE_TAG:-\$REF_NAME}"
           jq -n --arg tag "$TAG_NAME" '{tag: $tag}'

@@ -2092,8 +2092,8 @@ jobs:
     const notifyStep = (releaseDoc.jobs?.notify?.steps || []).find((s) => typeof s?.run === "string");
     assert.equal(
       String(notifyStep?.env?.SHA || "").replace(/\s+/g, ""),
-      "${{needs.tag-guard.outputs.sha||github.sha}}",
-      "release.yml notify must use verified tag-guard sha with github.sha fallback"
+      "${{needs.tag-guard.outputs.sha||'unverified'}}",
+      "release.yml notify must use verified tag-guard sha with 'unverified' fallback"
     );
 
     // 4. Live release.yml pre-release (--tag next) vs stable (--tag latest) routing
@@ -2374,7 +2374,7 @@ jobs:
           .replace("    outputs:\n      sha: ${{ steps.verify-tag.outputs.sha }}\n", "")
           .replace('TAG_COMMIT=$(git rev-parse --verify --quiet "refs/tags/${TAG}^{commit}" || true)', 'TAG_COMMIT="skip"')
           .replace('echo "sha=${HEAD_COMMIT}" >> "$GITHUB_OUTPUT"', 'echo "skipped"')
-          .replace("SHA: ${{ needs.tag-guard.outputs.sha || github.sha }}", "SHA: ${{ github.sha }}"),
+          .replace("SHA: ${{ needs.tag-guard.outputs.sha || 'unverified' }}", "SHA: ${{ github.sha }}"),
       },
       (tempRoot) => {
         const errs = auditWorkflows(tempRoot);
@@ -2449,6 +2449,96 @@ jobs:
           );
         }
       }
+    );
+
+    // 6m. F-14: Backslash line-continuation normalization in checkNpmCiIgnoreScripts & run: scanners
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: |\n          npm \\\n            ci"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+          assert.ok(
+            errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+            `Must reject ${privJob} multi-line 'npm \\\\n ci' without --ignore-scripts`
+          );
+        }
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: |\n          # harmless comment \\\n          npm ci"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+          assert.ok(
+            errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+            `Must reject ${privJob} npm ci following a comment line ending with backslash`
+          );
+        }
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replace(
+          "run: npm run build",
+          "run: |\n          npm \\\n            test"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        assert.ok(
+          errs.some((e) => e.includes("release.yml invokes forbidden verification command in 'run:'")),
+          "Must reject multi-line 'npm \\\\n test' in run: scanner"
+        );
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: |\n          npm ci \\\n            --ignore-scripts"
+        ),
+      },
+      (tempRoot) => {
+        assert.deepEqual(
+          auditWorkflows(tempRoot),
+          [],
+          "Must allow multi-line 'npm ci \\\\n --ignore-scripts'"
+        );
+      }
+    );
+
+    // 6n. F-16: notify SHA fallback must use 'unverified' (not github.sha) and preserve full "unverified" in jq embed
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replace(
+          "SHA: ${{ needs.tag-guard.outputs.sha || 'unverified' }}",
+          "SHA: ${{ needs.tag-guard.outputs.sha || github.sha }}"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        assert.ok(
+          errs.some((e) => e.includes("release.yml notify job must pass")),
+          "Must reject notify falling back to github.sha instead of 'unverified'"
+        );
+      }
+    );
+    assert.ok(
+      baseReleaseYml.includes('if $sha == "unverified" then $sha else ($sha | .[0:7]) end'),
+      'release.yml notify jq embed must preserve full "unverified" without .[0:7] truncation'
     );
   });
 
@@ -2620,7 +2710,7 @@ ${publishNpmBlock}  publish-gpr:
           ASSETS_STATUS: \${{ needs.attach-assets.result || 'skipped' }}
           RELEASE_TAG: \${{ github.event.release.tag_name || inputs.tag }}
           REF_NAME: \${{ github.ref_name }}
-          SHA: \${{ needs.tag-guard.outputs.sha || github.sha }}
+          SHA: \${{ needs.tag-guard.outputs.sha || 'unverified' }}
         run: |
           TAG_NAME="\${RELEASE_TAG:-\$REF_NAME}"
           jq -n --arg tag "$TAG_NAME" '{tag: $tag}'
