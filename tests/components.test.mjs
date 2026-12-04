@@ -3335,16 +3335,14 @@ describe("Cards, Layout Grids, and Density Resets", () => {
     );
   }
 
-  // 3. Demo Meter clearance: vertical spacing between bottom-placed pins and top-placed pins (parser-based)
-  const meterElements = [
-    ...demoHtml.matchAll(/<([a-zA-Z0-9]+)\b(?=[^>]*\bclass=["'][^"']*\bpt-meter\b[^"']*["'])(?=[^>]*\bstyle=["']([^"']*)["'])[^>]*>/gi)
+  // 3. Demo Meter clearance: CSS :has() reserves block margins without inline margin-top workarounds (parser-based)
+  const meterWithInlineMarginTop = [
+    ...demoHtml.matchAll(/<([a-zA-Z0-9]+)\b(?=[^>]*\bclass=["'][^"']*\bpt-meter\b[^"']*["'])(?=[^>]*\bstyle=["'][^"']*\bmargin-top\s*:[^"']*["'])[^>]*>/gi)
   ];
-  const hasClearedMeter = meterElements.some(([, , style]) =>
-    /(?:^|;)\s*margin-top\s*:\s*2\.75rem\b/i.test(style)
-  );
-  assert.ok(
-    hasClearedMeter,
-    "dist/demo/index.html must allocate 2.75rem vertical margin for Section 7 gauge threshold clearance on .pt-meter"
+  assert.equal(
+    meterWithInlineMarginTop.length,
+    0,
+    "dist/demo/index.html .pt-meter elements must not use inline style=\"margin-top: ...\" workarounds"
   );
 
   // 4. README documentation parity (parser-based section matching)
@@ -4248,6 +4246,10 @@ describe("Negative Inputs and Boundary Edge Cases", () => {
     assert.ok(
       rtlSection.includes('data-align="center"') && rtlSection.includes('--pt-marker-pos: 80%'),
       "RTL .pt-meter showcase must include 80% center mark"
+    );
+    assert.ok(
+      /<div\b[^>]*\bdata-placement="bottom"[^>]*\bdata-align="center"[^>]*--pt-marker-pos:\s*80%/.test(rtlSection),
+      "RTL .pt-meter showcase must stagger 80% center mark with data-placement=\"bottom\""
     );
     assert.ok(
       rtlSection.includes('class="pt-meter-mark pt-meter-mark--end"') && rtlSection.includes('--pt-marker-pos: 100%'),
