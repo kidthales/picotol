@@ -45,7 +45,7 @@ function stepHasReleaseTagEnv(step) {
 
 const FORBIDDEN_NPM_SUBCOMMANDS = new Set(['test', 't', 'tst', 'pack']);
 const FORBIDDEN_NPM_RUN_SCRIPTS = new Set(['test', 'lint', 'check:budgets']);
-const NPM_RUN_SUBCOMMANDS = new Set(['run', 'run-script', 'rum']);
+const NPM_RUN_SUBCOMMANDS = new Set(['run', 'run-script', 'rum', 'urn']);
 export const FORBIDDEN_NPM_OIDC_ENV_KEYS = ['NODE_AUTH_TOKEN', 'NPM_TOKEN', 'NPM_CONFIG__AUTHTOKEN'];
 
 function splitRunLines(runScript) {
@@ -203,10 +203,15 @@ const NPM_KNOWN_SUBCOMMANDS = new Set([
   'isntal', 'isntall', 'isntall-clean', 'it', 'link', 'll', 'login', 'logout',
   'ls', 'list', 'org', 'outdated', 'owner', 'pack', 'ping', 'pkg', 'prefix',
   'profile', 'prune', 'publish', 'query', 'rb', 'rebuild', 'repo', 'restart',
-  'root', 'run', 'run-script', 's', 'sbom', 'search', 'set', 'shrinkwrap',
+  'root', 'rum', 'run', 'run-script', 's', 'sbom', 'search', 'set', 'shrinkwrap',
   'sit', 'star', 'stars', 'start', 'stop', 't', 'team', 'test', 'token',
-  'tst', 'un', 'uninstall', 'unpublish', 'unstar', 'up', 'update', 'v',
+  'tst', 'un', 'uninstall', 'unpublish', 'unstar', 'up', 'update', 'urn', 'v',
   'version', 'view', 'whoami', 'x',
+  ...FORBIDDEN_NPM_SUBCOMMANDS,
+  ...NPM_RUN_SUBCOMMANDS,
+  ...NPM_CI_SUBCOMMANDS,
+  ...NPM_INSTALL_SUBCOMMANDS,
+  ...NPM_EXEC_SUBCOMMANDS,
 ]);
 
 function tokenizeShellSegments(line) {
@@ -215,6 +220,7 @@ function tokenizeShellSegments(line) {
   let current = '';
   let hasToken = false;
   let quote = null;
+  let lastUnquotedRedir = false;
 
   const pushToken = () => {
     if (hasToken) {
@@ -255,12 +261,14 @@ function tokenizeShellSegments(line) {
     if (ch === "'" || ch === '"') {
       quote = ch;
       hasToken = true;
+      lastUnquotedRedir = false;
       continue;
     }
     if (ch === '\\' && i + 1 < line.length) {
       current += line[i + 1];
       i++;
       hasToken = true;
+      lastUnquotedRedir = false;
       continue;
     }
     if (ch === '#' && !hasToken) {
@@ -268,19 +276,29 @@ function tokenizeShellSegments(line) {
     }
     if (ch === ' ' || ch === '\t') {
       pushToken();
+      lastUnquotedRedir = false;
       continue;
     }
     if (ch === ';' || ch === '(' || ch === ')' || ch === '`') {
       pushSegment();
+      lastUnquotedRedir = false;
       continue;
     }
     if (ch === '&' || ch === '|') {
+      if (ch === '&' && (lastUnquotedRedir || (!hasToken && line[i + 1] === '>'))) {
+        current += ch;
+        hasToken = true;
+        lastUnquotedRedir = false;
+        continue;
+      }
       pushSegment();
+      lastUnquotedRedir = false;
       if (line[i + 1] === ch) {
         i++;
       }
       continue;
     }
+    lastUnquotedRedir = ch === '>' || ch === '<';
     current += ch;
     hasToken = true;
   }
@@ -292,8 +310,8 @@ const WRAPPER_VALUE_FLAGS = {
   env: new Set(['-u', '--unset', '-C', '--chdir', '-S', '--split-string']),
   exec: new Set(['-a']),
 };
-const BARE_REDIRECTION_RE = /^(?:\d+)?(?:<<-|<<|>>|<>|[<>])$/;
-const ATTACHED_REDIRECTION_RE = /^(?:\d+)?[<>]/;
+const BARE_REDIRECTION_RE = /^(?:(?:\d+)?(?:<<-|<<|>>|<>|[<>]&?)|&>>?)$/;
+const ATTACHED_REDIRECTION_RE = /^(?:(?:\d+)?[<>]|&>)/;
 
 function resolveSegmentCommandIndex(seg) {
   let idx = 0;

@@ -2612,6 +2612,14 @@ jobs:
       "|\n          > /dev/null npm ci",
       "2>/dev/null npm ci",
       "exec -a mynpm npm ci",
+      "2>&1 npm ci",
+      "|\n          >&2 npm ci",
+      "2>& 1 npm ci",
+      "0<&3 npm ci",
+      "|\n          &>/dev/null npm ci",
+      "|\n          &> /dev/null npm ci",
+      "2\\>& npm ci",
+      "|\n          '>'& npm ci",
     ]) {
       withTempWorkflows(
         {
@@ -2647,6 +2655,9 @@ jobs:
       "env npm ci --ignore-scripts",
       "|\n          >/dev/null npm ci --ignore-scripts",
       "command -v npm && npm ci --ignore-scripts",
+      "2>&1 npm ci --ignore-scripts",
+      "npm ci 2>&1 --ignore-scripts",
+      "|\n          &>/dev/null npm ci --ignore-scripts",
     ]) {
       withTempWorkflows(
         {
@@ -2697,6 +2708,9 @@ jobs:
       "node --watch --test",
       "env npm --silent test",
       "|\n          >/dev/null npm --silent run lint",
+      "2>&1 npm --silent run lint",
+      "npm --some-unknown-flag rum lint",
+      "npm --some-unknown-flag urn lint",
     ]) {
       withTempWorkflows(
         {
@@ -2712,18 +2726,24 @@ jobs:
       );
     }
 
-    withTempWorkflows(
-      {
-        "release.yml": baseReleaseYml.replace("run: npm run build", "run: npm --silent run custom-script"),
-      },
-      (tempRoot) => {
-        const errs = auditWorkflows(tempRoot);
-        assert.ok(
-          errs.some((e) => e.includes("release.yml invokes unapproved 'npm run custom-script'")),
-          "Must reject flag-first unapproved 'npm --silent run custom-script'"
-        );
-      }
-    );
+    for (const customRunCmd of [
+      "npm --silent run custom-script",
+      "npm --some-unknown-flag rum custom-script",
+      "npm --some-unknown-flag urn custom-script",
+    ]) {
+      withTempWorkflows(
+        {
+          "release.yml": baseReleaseYml.replace("run: npm run build", `run: ${customRunCmd}`),
+        },
+        (tempRoot) => {
+          const errs = auditWorkflows(tempRoot);
+          assert.ok(
+            errs.some((e) => e.includes("release.yml invokes unapproved 'npm run custom-script'")),
+            `Must reject '${customRunCmd}'`
+          );
+        }
+      );
+    }
     assert.ok(
       baseReleaseYml.includes('if $sha == "unverified" then $sha else ($sha | .[0:7]) end'),
       'release.yml notify jq embed must preserve full "unverified" without .[0:7] truncation'
@@ -3187,6 +3207,14 @@ ${publishNpmBlock}  publish-gpr:
             'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          >/dev/null npm exec evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
         },
         expected: "must not run '>/dev/null npm exec evil-pkg'",
+      },
+      {
+        name: "2>&1 npm exec evil-pkg fd-duplication redirection bypass in publish-npm (R4-N1)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          2>&1 npm exec evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run '2>&1 npm exec evil-pkg'",
       },
       {
         name: "non-secrets scoped registry npm_config_//registry.npmjs.org/:_authToken in step.env value",
