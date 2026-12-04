@@ -33,7 +33,34 @@ function walkRules(rules, ctx, out) {
     }
     if (rule.type === "media") {
       const mediaCond = serializeMediaQuery(rule.value.query);
-      walkRules(rule.value.rules, { ...ctx, media: mediaCond }, out);
+      const nextMediaQueries = mediaCond ? [...ctx.mediaQueries, mediaCond] : ctx.mediaQueries;
+      walkRules(
+        rule.value.rules,
+        {
+          ...ctx,
+          media: nextMediaQueries.length > 0 ? nextMediaQueries.join(" and ") : null,
+          mediaQueries: nextMediaQueries,
+        },
+        out
+      );
+      continue;
+    }
+    if (rule.type === "nested-declarations") {
+      const decls = [
+        ...(rule.value?.declarations?.declarations ?? []),
+        ...(rule.value?.declarations?.importantDeclarations ?? []).map((d) => ({ ...d, important: true })),
+      ];
+      out.styleRules.push({
+        selectors: ctx.parentSelectors ?? [],
+        declarations: decls,
+        rules: [],
+        layer: ctx.layer,
+        media: ctx.media,
+        mediaQueries: ctx.mediaQueries,
+        atRules: ctx.atRules,
+        parentSelectors: ctx.parentSelectors,
+        ancestorSelectors: ctx.ancestorSelectors,
+      });
       continue;
     }
     if (rule.type === "style") {
@@ -47,12 +74,31 @@ function walkRules(rules, ctx, out) {
         rules: rule.value.rules ?? [],
         layer: ctx.layer,
         media: ctx.media,
+        mediaQueries: ctx.mediaQueries,
+        atRules: ctx.atRules,
         parentSelectors: ctx.parentSelectors,
+        ancestorSelectors: ctx.ancestorSelectors,
       };
       out.styleRules.push(entry);
       if (entry.rules.length > 0) {
-        walkRules(entry.rules, { ...ctx, parentSelectors: entry.selectors }, out);
+        walkRules(
+          entry.rules,
+          {
+            ...ctx,
+            parentSelectors: entry.selectors,
+            ancestorSelectors: [...ctx.ancestorSelectors, ...entry.selectors],
+          },
+          out
+        );
       }
+      continue;
+    }
+    if (Array.isArray(rule.value?.rules)) {
+      walkRules(
+        rule.value.rules,
+        { ...ctx, atRules: [...ctx.atRules, rule.type] },
+        out
+      );
     }
   }
 }
@@ -74,7 +120,11 @@ export function parseLightningAst(css, filename = "bundle.css") {
     layerBlocks: [],
     styleRules: [],
   };
-  walkRules(out.rules, { layer: null, media: null, parentSelectors: null }, out);
+  walkRules(
+    out.rules,
+    { layer: null, media: null, mediaQueries: [], atRules: [], parentSelectors: null, ancestorSelectors: [] },
+    out
+  );
   return out;
 }
 
@@ -148,6 +198,54 @@ export function getDeclaration(rule, property) {
 
 export function getCustomProperty(rule, name) {
   return rule.declarations.find((d) => d.property === "custom" && d.value?.name === name) ?? null;
+}
+
+export function getCustomPropertyValueText(rule, name) {
+  const decl = getCustomProperty(rule, name);
+  const tokens = decl?.value?.value;
+  if (!Array.isArray(tokens)) return null;
+  return tokens
+    .map((t) => {
+      if (t.type === "color") {
+        if (typeof t.value === "string") return t.value;
+        if (t.value?.type === "rgb") {
+          const toHex = (n) => Math.round(n).toString(16).padStart(2, "0").toUpperCase();
+          return `#${toHex(t.value.r)}${toHex(t.value.g)}${toHex(t.value.b)}`;
+        }
+      }
+      if (t.type === "token" && t.value?.type === "ident") return t.value.value;
+      if (t.type === "token" && t.value?.type === "number") return String(t.value.value);
+      if (t.type === "length") return `${t.value.value}${t.value.unit}`;
+      return "";
+    })
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+}
+
+export function hasVarReference(decl, varName) {
+  if (!decl) return false;
+  const visited = new Set();
+  function walk(node) {
+    if (!node || typeof node !== "object") return false;
+    if (visited.has(node)) return false;
+    visited.add(node);
+    if (node.type === "var" && node.value?.name?.ident === varName) return true;
+    if (Array.isArray(node)) return node.some(walk);
+    return Object.values(node).some(walk);
+  }
+  return walk(decl.value);
+}
+
+export function isAnimationNone(decl) {
+  if (!decl) return false;
+  if (decl.property === "animation" && Array.isArray(decl.value)) {
+    return decl.value.length > 0 && decl.value.every((entry) => entry.name?.type === "none");
+  }
+  if (decl.property === "animation-name" && Array.isArray(decl.value)) {
+    return decl.value.length > 0 && decl.value.every((entry) => entry.type === "none");
+  }
+  return false;
 }
 
 export function hasMaxDimensionPx(decl, pxValue) {

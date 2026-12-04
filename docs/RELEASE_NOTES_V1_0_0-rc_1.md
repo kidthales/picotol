@@ -16,7 +16,7 @@ Third `v1.0.0` pre-release and feature-frozen release candidate of `@kidthales/p
 
 ### 2. Interactive Showcase & Palette Explorer Accessibility (`#297`)
 - **RTL Meter & Root Font Prose**: Added an RTL `.pt-meter` showcase to `<section id="rtl" dir="rtl">` in `dist/demo/index.html` and aligned root font-size documentation prose.
-- **WCAG 2.2 SC 2.2.1 Toast & ARIA Tablist**: Updated the demo toast auto-dismiss timer to `5000ms` with `:hover` / `:focus-within` pause support, added RTL-aware roving focus (`ArrowLeft` / `ArrowRight`) to the ARIA `tablist`, and gated the demo ticker on `prefers-reduced-motion`.
+- **WCAG 2.2 SC 2.2.1 Toast & ARIA Tablist**: Updated the demo toast auto-dismiss timer to `5000ms` with hover pause/resume (`mouseenter` / `mouseleave`) and `Escape` dismissal, added RTL-aware roving focus (`ArrowLeft` / `ArrowRight`) to the ARIA `tablist`, and gated the demo ticker on `prefers-reduced-motion`.
 - **Complete Palette Explorer**: Added `prgn`, `ylorbr`, and `achromatic` stops to the interactive Palette Explorer alongside all 8 qualitative Paul Tol schemes.
 
 ### 3. AST Rule Assertions, Opt-In Layout QA & `v1.0.0-rc.1` Freeze (`#298`)
@@ -52,13 +52,13 @@ npm install @kidthales/picotol@1.0.0-rc.1
 
 ```html
 <!-- Core bundle -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.core.min.css" integrity="sha384-4KthkSq3W3Z/R3dFo0O9EO7yJ1ALRzole+/ka0SiyhuF7Z6CXF0pmrKkeXktpzEu" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.core.min.css" integrity="sha384-gYgB1QXcPwCeHeSirUkAO+xpax6wOdhtO0eEtIIj3y6xk9TLU2klF+xVP8y5GBz+" crossorigin="anonymous">
 
 <!-- Full bundle -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.min.css" integrity="sha384-/Qi/HHT/V0bQmmOFBkXOH3esGbFO+X9xUagURYqJXu4wh4+ih/BwywVXu1lnnNWU" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.min.css" integrity="sha384-AiZGe3VADHnWbIyk6n9YY+YIQsBsHabPLd4QphFfx/VZBQQJnNHU7u5ZxHI7Drqx" crossorigin="anonymous">
 
 <!-- Layered bundle -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.layer.min.css" integrity="sha384-/Qi/HHT/V0bQmmOFBkXOH3esGbFO+X9xUagURYqJXu4wh4+ih/BwywVXu1lnnNWU" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.layer.min.css" integrity="sha384-AiZGe3VADHnWbIyk6n9YY+YIQsBsHabPLd4QphFfx/VZBQQJnNHU7u5ZxHI7Drqx" crossorigin="anonymous">
 ```
 
 ### Standalone Offline Bundle & Checksums

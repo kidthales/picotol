@@ -494,10 +494,13 @@ describe("Packaging & npm Distribution Metadata", () => {
 });
 
 describe("Bundle Size, Compression Budgets, and Layered Builds", () => {
-  test("Two-Tier Bundle Byte Budgets: picotol.core.min.css <= 14.0 KB, picotol.min.css <= 44.0 KB, and picotol.layer.min.css <= 44.0 KB", () => {
+  test("Two-Tier Bundle Byte Budgets: picotol.core.min.css <= 14.0 KB, picotol.min.css <= 44.0 KB, picotol.layer.min.css <= 44.0 KB, and expanded raw bundles <= 56.0 KB", () => {
     const coreMin = Buffer.byteLength(getCoreMinCss(), "utf8");
     const fullMin = Buffer.byteLength(getDistMinCss(), "utf8");
     const layerMin = Buffer.byteLength(getLayerMinCss(), "utf8");
+    const coreRaw = Buffer.byteLength(getCoreCss(), "utf8");
+    const fullRaw = Buffer.byteLength(getDistCss(), "utf8");
+    const layerRaw = Buffer.byteLength(getLayerCss(), "utf8");
 
     assert.ok(
       coreMin <= 14.0 * KB,
@@ -510,6 +513,18 @@ describe("Bundle Size, Compression Budgets, and Layered Builds", () => {
     assert.ok(
       layerMin <= 44.0 * KB,
       `Expected dist/picotol.layer.min.css (${layerMin} B) to be <= ${44.0 * KB} B`
+    );
+    assert.ok(
+      coreRaw <= 18.0 * KB,
+      `Expected dist/picotol.core.css (${coreRaw} B) to be <= ${18.0 * KB} B`
+    );
+    assert.ok(
+      fullRaw <= 56.0 * KB,
+      `Expected dist/picotol.css (${fullRaw} B) to be <= ${56.0 * KB} B`
+    );
+    assert.ok(
+      layerRaw <= 56.0 * KB,
+      `Expected dist/picotol.layer.css (${layerRaw} B) to be <= ${56.0 * KB} B`
     );
   });
 

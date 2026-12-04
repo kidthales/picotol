@@ -5,7 +5,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
-import { distDir, isSameOrSubpath, resolveRealPath } from './path-jail.mjs';
+import { expandHex } from './color-utils.mjs';
+import { distDir, isSameOrSubpath, resolveRealPath, root } from './path-jail.mjs';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -183,53 +184,7 @@ async function launchHeadlessBrowser(executablePath) {
     stdio: ['ignore', 'ignore', 'pipe'],
   });
 
-  const wsBrowserUrl = await new Promise((resolvePromise, reject) => {
-    let stderr = '';
-    const timer = setTimeout(() => {
-      reject(new Error(`Timed out waiting for browser DevTools endpoint.\nStderr:\n${stderr}`));
-    }, 15000);
-
-    proc.stderr.on('data', (chunk) => {
-      stderr += chunk.toString('utf8');
-      const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-      if (match) {
-        clearTimeout(timer);
-        resolvePromise(match[1]);
-      }
-    });
-
-    proc.on('error', (err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
-
-    proc.on('exit', (code) => {
-      clearTimeout(timer);
-      reject(new Error(`Browser exited prematurely with code ${code}.\nStderr:\n${stderr}`));
-    });
-  });
-
-  const port = new URL(wsBrowserUrl).port;
-  const targetsRes = await fetch(`http://127.0.0.1:${port}/json/list`);
-  const targets = await targetsRes.json();
-  const pageTarget = targets.find((t) => t.type === 'page') || targets[0];
-  if (!pageTarget?.webSocketDebuggerUrl) {
-    throw new Error('Could not find a page target in DevTools /json/list');
-  }
-
-  const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
-  await new Promise((resolvePromise, reject) => {
-    ws.addEventListener('open', resolvePromise, { once: true });
-    ws.addEventListener('error', reject, { once: true });
-  });
-
-  const cdp = new CdpClient(ws);
-  const cleanup = () => {
-    try {
-      cdp.close();
-    } catch {
-      // ignore close errors
-    }
+  const cleanupProcessAndTemp = () => {
     try {
       proc.kill('SIGTERM');
     } catch {
@@ -242,7 +197,71 @@ async function launchHeadlessBrowser(executablePath) {
     }
   };
 
-  return { cdp, cleanup };
+  try {
+    const wsBrowserUrl = await new Promise((resolvePromise, reject) => {
+      let stderr = '';
+      let settled = false;
+
+      const finish = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        proc.stderr.off('data', onData);
+        proc.off('error', onError);
+        proc.off('exit', onExit);
+        fn(value);
+      };
+
+      const onData = (chunk) => {
+        stderr += chunk.toString('utf8');
+        const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (match) {
+          finish(resolvePromise, match[1]);
+        }
+      };
+
+      const onError = (err) => finish(reject, err);
+      const onExit = (code) =>
+        finish(reject, new Error(`Browser exited prematurely with code ${code}.\nStderr:\n${stderr}`));
+
+      const timer = setTimeout(() => {
+        finish(reject, new Error(`Timed out waiting for browser DevTools endpoint.\nStderr:\n${stderr}`));
+      }, 15000);
+
+      proc.stderr.on('data', onData);
+      proc.on('error', onError);
+      proc.on('exit', onExit);
+    });
+
+    const port = new URL(wsBrowserUrl).port;
+    const targetsRes = await fetch(`http://127.0.0.1:${port}/json/list`);
+    const targets = await targetsRes.json();
+    const pageTarget = targets.find((t) => t.type === 'page') || targets[0];
+    if (!pageTarget?.webSocketDebuggerUrl) {
+      throw new Error('Could not find a page target in DevTools /json/list');
+    }
+
+    const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+    await new Promise((resolvePromise, reject) => {
+      ws.addEventListener('open', resolvePromise, { once: true });
+      ws.addEventListener('error', reject, { once: true });
+    });
+
+    const cdp = new CdpClient(ws);
+    const cleanup = () => {
+      try {
+        cdp.close();
+      } catch {
+        // ignore close errors
+      }
+      cleanupProcessAndTemp();
+    };
+
+    return { cdp, cleanup };
+  } catch (err) {
+    cleanupProcessAndTemp();
+    throw err;
+  }
 }
 
 async function runLayoutChecks(cdp, baseUrl) {
@@ -411,8 +430,10 @@ async function runLayoutChecks(cdp, baseUrl) {
     };
   })()`);
   report.ltr320 = ltr320;
-  if (ltr320.scrollWidth > 320) {
-    failures.push(`320px LTR reflow failed: scrollWidth=${ltr320.scrollWidth} > 320`);
+  if (ltr320.scrollWidth > 320 || ltr320.offenders.length > 0) {
+    failures.push(
+      `320px LTR reflow failed: scrollWidth=${ltr320.scrollWidth}, offenders=${JSON.stringify(ltr320.offenders)}`
+    );
   }
 
   // 4. 320px RTL Reflow + RTL .pt-meter-mark label bounds
@@ -487,9 +508,12 @@ async function runLayoutChecks(cdp, baseUrl) {
     return result;
   })()`);
   report.shadowDom = shadowAudit;
+  const tolSnapshot = JSON.parse(readFileSync(join(root, 'data', 'tol-qualitative.json'), 'utf8'));
+  const expectedCyanP1 = expandHex(tolSnapshot.schemes.pale.colors[1].hex);
+  const actualCyanP1 = expandHex(shadowAudit.p1);
   if (
     shadowAudit.colorScheme !== 'dark' ||
-    !/^#c(ceeff|ef)$/i.test(shadowAudit.p1) ||
+    actualCyanP1 !== expectedCyanP1 ||
     !shadowAudit.primary ||
     !/^0?\.5rem$/.test(shadowAudit.spacing) ||
     !shadowAudit.bg
@@ -519,11 +543,16 @@ async function main() {
   }
 
   const executablePath = findBrowserExecutable();
-  const { server, baseUrl } = await startStaticServer(distDir);
-  const { cdp, cleanup } = await launchHeadlessBrowser(executablePath);
+  let server = null;
+  let cleanup = null;
 
   try {
-    const { report, failures } = await runLayoutChecks(cdp, baseUrl);
+    const srv = await startStaticServer(distDir);
+    server = srv.server;
+    const browser = await launchHeadlessBrowser(executablePath);
+    cleanup = browser.cleanup;
+
+    const { report, failures } = await runLayoutChecks(browser.cdp, srv.baseUrl);
     console.log(JSON.stringify({ browser: executablePath, ...report }, null, 2));
     if (failures.length > 0) {
       console.error('\nLayout QA Failures:');
@@ -535,8 +564,10 @@ async function main() {
       console.log('\nverify:layout PASSED (0 failures)');
     }
   } finally {
-    cleanup();
-    await new Promise((resolvePromise) => server.close(resolvePromise));
+    cleanup?.();
+    if (server) {
+      await new Promise((resolvePromise) => server.close(resolvePromise));
+    }
   }
 }
 

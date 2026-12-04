@@ -194,7 +194,19 @@
     :host, :root, [data-theme="dark"], :host([data-theme="dark"]) {
       color-scheme: light;
       --pt-bg: #fff;
+      --pt-surface: #ddd;
       --pt-color: #000;
+      --pt-muted-color: #444;
+      --pt-muted-border: #888;
+      --pt-valid: #064;
+      --pt-warning: #750;
+      --pt-invalid: #c31;
+      --pt-mark-bg: #eeb;
+      --pt-status-ok-fg: #283;
+      --pt-status-warning-fg: #662506;
+      --pt-status-warning-border: #da3;
+      --pt-status-critical-fg: #c31;
+      --pt-status-info-fg: #47a;
     }
 
     :where(nav, dialog, .pt-skip-to-content, .pt-toast) {

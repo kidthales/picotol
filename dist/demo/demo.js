@@ -135,6 +135,7 @@
     });
 
     tablist.addEventListener('keydown', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       const currentIdx = segTabs.indexOf(document.activeElement);
       if (currentIdx === -1) return;
 
@@ -283,15 +284,13 @@
     }
 
     startTicker();
-    if (typeof reducedMotionQuery.addEventListener === 'function') {
-      reducedMotionQuery.addEventListener('change', (e) => {
-        if (e.matches) {
-          stopTicker();
-        } else {
-          startTicker();
-        }
-      });
-    }
+    reducedMotionQuery.addEventListener('change', (e) => {
+      if (e.matches) {
+        stopTicker();
+      } else {
+        startTicker();
+      }
+    });
   }
 
   // Palette Explorer live search and click-to-copy
@@ -304,7 +303,6 @@
   let toastStart = 0;
   let toastRemaining = TOAST_DURATION_MS;
   let toastHovered = false;
-  let toastFocused = false;
 
   function hideToast() {
     if (!toast) return;
@@ -329,7 +327,7 @@
   }
 
   function resumeToast() {
-    if (!toast || !toast.classList.contains('pt-show') || toastHovered || toastFocused) return;
+    if (!toast || !toast.classList.contains('pt-show') || toastHovered) return;
     scheduleToastDismiss(toastRemaining > 0 ? toastRemaining : TOAST_DURATION_MS);
   }
 
@@ -338,7 +336,7 @@
     toast.classList.add('pt-show');
     toast.textContent = msg;
     toastRemaining = TOAST_DURATION_MS;
-    if (!toastHovered && !toastFocused) {
+    if (!toastHovered) {
       scheduleToastDismiss(TOAST_DURATION_MS);
     } else {
       clearTimeout(toastTimeout);
@@ -354,14 +352,6 @@
     });
     toast.addEventListener('mouseleave', () => {
       toastHovered = false;
-      resumeToast();
-    });
-    toast.addEventListener('focusin', () => {
-      toastFocused = true;
-      pauseToast();
-    });
-    toast.addEventListener('focusout', () => {
-      toastFocused = false;
       resumeToast();
     });
   }

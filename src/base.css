@@ -54,7 +54,19 @@
     :host, :root, [data-theme="dark"], :host([data-theme="dark"]) {
       color-scheme: light;
       --pt-bg: #FFFFFF;
+      --pt-surface: #DDDDDD;
       --pt-color: #000000;
+      --pt-muted-color: #444444;
+      --pt-muted-border: #888888;
+      --pt-valid: #006644;
+      --pt-warning: #775500;
+      --pt-invalid: #CC3311;
+      --pt-mark-bg: #EEEEBB;
+      --pt-status-ok-fg: #228833;
+      --pt-status-warning-fg: #662506;
+      --pt-status-warning-border: #DDAA33;
+      --pt-status-critical-fg: #CC3311;
+      --pt-status-info-fg: #4477AA;
     }
     :where(nav, dialog, .pt-skip-to-content, .pt-toast) { display: none !important; }
     :where(pre, blockquote, table, article, figure) { break-inside: avoid; }

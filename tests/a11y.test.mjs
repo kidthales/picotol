@@ -40,6 +40,7 @@ import {
   selectorHasAttribute,
   selectorHasPseudoElement,
   getDeclaration,
+  isAnimationNone,
 } from "./helpers/css-ast.mjs";
 
 describe("WCAG 2.2 Contrast Verification", () => {
@@ -783,9 +784,9 @@ describe("Assistive Technology, Media Queries, and CSP", () => {
         (r) =>
           r.media?.includes("prefers-reduced-motion") &&
           r.selectors.some((sel) => selectorHasAttribute(sel, "aria-busy", "true")) &&
-          getDeclaration(r, "animation")
+          isAnimationNone(getDeclaration(r, "animation"))
       );
-      assert.ok(reducedMotionBusy, `${label} AST must disable [aria-busy="true"] animation under prefers-reduced-motion`);
+      assert.ok(reducedMotionBusy, `${label} AST must disable [aria-busy="true"] animation: none under prefers-reduced-motion`);
 
       const webkitProgress = ast.styleRules.find(
         (r) =>
@@ -933,13 +934,18 @@ describe("Assistive Technology, Media Queries, and CSP", () => {
       /TOAST_DURATION_MS\s*=\s*5000/,
       "demo.js must set toast auto-dismiss duration to 5000ms (WCAG 2.2 SC 2.2.1)"
     );
-    for (const evt of ["mouseenter", "mouseleave", "focusin", "focusout"]) {
+    for (const evt of ["mouseenter", "mouseleave"]) {
       assert.match(
         demoJs,
         new RegExp(`['"]${evt}['"]`),
-        `demo.js must bind ${evt} on #toast for pause/resume`
+        `demo.js must bind ${evt} on #toast for hover pause/resume`
       );
     }
+    assert.doesNotMatch(
+      demoJs,
+      /['"]focusin['"]|['"]focusout['"]/,
+      "demo.js must not bind dead focusin/focusout handlers on non-focusable #toast"
+    );
     assert.match(
       demoJs,
       /e\.key\s*===\s*['"]Escape['"][\s\S]*?hideToast\(\)/,
@@ -950,6 +956,11 @@ describe("Assistive Technology, Media Queries, and CSP", () => {
       demoJs,
       /\.pt-segmented\[role="tablist"\]/,
       "demo.js must wire roving tabindex on .pt-segmented[role=\"tablist\"]"
+    );
+    assert.match(
+      demoJs,
+      /if\s*\(\s*e\.altKey\s*\|\|\s*e\.ctrlKey\s*\|\|\s*e\.metaKey\s*\)\s*return;/,
+      "demo.js tablist keydown handler must ignore modified shortcuts (Alt/Ctrl/Meta)"
     );
     assert.match(
       demoJs,

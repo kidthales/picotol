@@ -76,8 +76,26 @@ function badgeHtml(ratioNum) {
       : '<del title="Below WCAG 2.2 AA 4.5:1 minimum"><strong>✗ Fail</strong></del>';
 }
 
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function assertSafeHex(hex) {
+  const str = String(hex);
+  if (!/^#[0-9a-f]{6}$/i.test(str)) {
+    throw new Error(`Invalid swatch hex color: ${str}`);
+  }
+  return str;
+}
+
 function swatchHtml(hex) {
-  return `<span class="pt-swatch" aria-hidden="true" style="background:${hex};"></span>`;
+  const safeHex = assertSafeHex(hex);
+  return `<span class="pt-swatch" aria-hidden="true" style="background:${safeHex};"></span>`;
 }
 
 function formatScoreCell(hex, token, ratioNum, hoverHex, hoverRatioNum) {
@@ -164,16 +182,22 @@ export function generateDemoHtml(fullMinCss, stats) {
     });
   }
 
-  const swatchCardsHtml = swatches.map((sw) => `        <article data-swatch="true" data-search="${sw.scheme} ${sw.name} ${sw.token} ${sw.hex.toLowerCase()}" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy ${sw.token} (${sw.hex}) to clipboard">
-          <div style="height:3.5rem;background:${sw.hex};border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+  const swatchCardsHtml = swatches.map((sw) => {
+    const safeHex = assertSafeHex(sw.hex);
+    const safeScheme = escapeHtml(sw.scheme);
+    const safeName = escapeHtml(sw.name);
+    const safeToken = escapeHtml(sw.token);
+    return `        <article data-swatch="true" data-search="${safeScheme} ${safeName} ${safeToken} ${safeHex.toLowerCase()}" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy ${safeToken} (${safeHex}) to clipboard">
+          <div style="height:3.5rem;background:${safeHex};border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
           <div style="display:flex;flex-direction:column;gap:0.35rem;">
-            <p style="margin:0;font-size:0.95rem;"><strong><code>${sw.token}</code></strong></p>
+            <p style="margin:0;font-size:0.95rem;"><strong><code>${safeToken}</code></strong></p>
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <code style="font-size:0.85rem;">${sw.hex}</code>
-              <span class="pt-badge" style="font-size:0.75rem;">${sw.scheme}</span>
+              <code style="font-size:0.85rem;">${safeHex}</code>
+              <span class="pt-badge" style="font-size:0.75rem;">${safeScheme}</span>
             </div>
           </div>
-        </article>`).join('\n');
+        </article>`;
+  }).join('\n');
 
   return `<!DOCTYPE html>
 <html lang="en" data-accent="blue">
@@ -1187,14 +1211,17 @@ ${rowsHtml}
         </article>
         <article class="pt-card">
           <header><strong>RTL Meter &amp; Threshold Pins (<code>.pt-meter</code>)</strong></header>
-          <div class="pt-meter" style="margin-top: 2rem;">
-            <div class="pt-progress" role="progressbar" aria-valuenow="75" aria-valuemin="0" aria-valuemax="100" aria-label="RTL threshold meter" style="--pt-progress-value: 75%;">
-              <div class="pt-progress-fill pt-meter-fill"></div>
+          <main>
+            <p><small>Positioned RTL threshold pins with logical <code>inset-inline-start</code> alignment.</small></p>
+            <div class="pt-meter">
+              <div class="pt-progress" role="progressbar" aria-valuenow="75" aria-valuemin="0" aria-valuemax="100" aria-label="RTL threshold meter" style="--pt-progress-value: 75%;">
+                <div class="pt-progress-fill pt-meter-fill"></div>
+              </div>
               <div class="pt-meter-mark pt-meter-mark--start" data-placement="top" data-align="start" style="--pt-marker-pos: 0%;"><span class="pt-meter-label">0% Start</span></div>
               <div class="pt-meter-mark" data-placement="top" data-align="center" style="--pt-marker-pos: 80%;"><span class="pt-meter-label">80% Center</span></div>
               <div class="pt-meter-mark pt-meter-mark--end" data-placement="top" data-align="end" style="--pt-marker-pos: 100%;"><span class="pt-meter-label">100% End</span></div>
             </div>
-          </div>
+          </main>
           <footer><small>Logical <code>inset-inline-start</code> pins with RTL <code>translateX</code> centering.</small></footer>
         </article>
       </div>
@@ -1364,6 +1391,7 @@ export function generateDemoJs() {
     });
 
     tablist.addEventListener('keydown', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       const currentIdx = segTabs.indexOf(document.activeElement);
       if (currentIdx === -1) return;
 
@@ -1512,15 +1540,13 @@ export function generateDemoJs() {
     }
 
     startTicker();
-    if (typeof reducedMotionQuery.addEventListener === 'function') {
-      reducedMotionQuery.addEventListener('change', (e) => {
-        if (e.matches) {
-          stopTicker();
-        } else {
-          startTicker();
-        }
-      });
-    }
+    reducedMotionQuery.addEventListener('change', (e) => {
+      if (e.matches) {
+        stopTicker();
+      } else {
+        startTicker();
+      }
+    });
   }
 
   // Palette Explorer live search and click-to-copy
@@ -1533,7 +1559,6 @@ export function generateDemoJs() {
   let toastStart = 0;
   let toastRemaining = TOAST_DURATION_MS;
   let toastHovered = false;
-  let toastFocused = false;
 
   function hideToast() {
     if (!toast) return;
@@ -1558,7 +1583,7 @@ export function generateDemoJs() {
   }
 
   function resumeToast() {
-    if (!toast || !toast.classList.contains('pt-show') || toastHovered || toastFocused) return;
+    if (!toast || !toast.classList.contains('pt-show') || toastHovered) return;
     scheduleToastDismiss(toastRemaining > 0 ? toastRemaining : TOAST_DURATION_MS);
   }
 
@@ -1567,7 +1592,7 @@ export function generateDemoJs() {
     toast.classList.add('pt-show');
     toast.textContent = msg;
     toastRemaining = TOAST_DURATION_MS;
-    if (!toastHovered && !toastFocused) {
+    if (!toastHovered) {
       scheduleToastDismiss(TOAST_DURATION_MS);
     } else {
       clearTimeout(toastTimeout);
@@ -1583,14 +1608,6 @@ export function generateDemoJs() {
     });
     toast.addEventListener('mouseleave', () => {
       toastHovered = false;
-      resumeToast();
-    });
-    toast.addEventListener('focusin', () => {
-      toastFocused = true;
-      pauseToast();
-    });
-    toast.addEventListener('focusout', () => {
-      toastFocused = false;
       resumeToast();
     });
   }
