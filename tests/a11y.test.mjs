@@ -911,4 +911,65 @@ describe("Assistive Technology, Media Queries, and CSP", () => {
     assert.match(demoJs, /data-dialog-close/, "demo.js must handle [data-dialog-close]");
     assert.match(demoJs, /preventDefault/, "demo.js must handle form submit event prevention");
   });
+
+  test("Demo WCAG 2.2 SC 2.2.1 toast, ARIA tablist roving tabindex, reduced-motion ticker, and font-size prose (Issue #297)", () => {
+    const demoHtml = getDemoHtml();
+    const demoJs = fs.readFileSync(path.join(ROOT, "dist/demo/demo.js"), "utf8");
+
+    assert.ok(
+      demoHtml.includes("<code>font-size: 100%</code>"),
+      "dist/demo/index.html must document font-size: 100% root sizing"
+    );
+    assert.ok(
+      !/clamp\([^)]*\)\s+root\s+sizing/i.test(demoHtml),
+      "dist/demo/index.html must not contain stale clamp(...) root sizing prose"
+    );
+
+    assert.match(
+      demoJs,
+      /TOAST_DURATION_MS\s*=\s*5000/,
+      "demo.js must set toast auto-dismiss duration to 5000ms (WCAG 2.2 SC 2.2.1)"
+    );
+    for (const evt of ["mouseenter", "mouseleave", "focusin", "focusout"]) {
+      assert.match(
+        demoJs,
+        new RegExp(`['"]${evt}['"]`),
+        `demo.js must bind ${evt} on #toast for pause/resume`
+      );
+    }
+    assert.match(
+      demoJs,
+      /e\.key\s*===\s*['"]Escape['"][\s\S]*?hideToast\(\)/,
+      "demo.js must dismiss #toast on Escape"
+    );
+
+    assert.match(
+      demoJs,
+      /\.pt-segmented\[role="tablist"\]/,
+      "demo.js must wire roving tabindex on .pt-segmented[role=\"tablist\"]"
+    );
+    assert.match(
+      demoJs,
+      /getComputedStyle\(tablist\)\.direction\s*===\s*['"]rtl['"]/,
+      "demo.js must check RTL direction for ArrowLeft/ArrowRight navigation"
+    );
+    for (const key of ["ArrowRight", "ArrowLeft", "Home", "End"]) {
+      assert.match(
+        demoJs,
+        new RegExp(`['"]${key}['"]`),
+        `demo.js must handle ${key} in segmented tablist keyboard navigation`
+      );
+    }
+
+    assert.match(
+      demoJs,
+      /matchMedia\(['"]\(prefers-reduced-motion:\s*reduce\)['"]\)/,
+      "demo.js must observe prefers-reduced-motion: reduce"
+    );
+    assert.match(
+      demoJs,
+      /reducedMotionQuery\.matches/,
+      "demo.js must suppress live ticker interval when prefers-reduced-motion: reduce matches"
+    );
+  });
 });

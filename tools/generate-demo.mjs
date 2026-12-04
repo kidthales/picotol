@@ -106,7 +106,7 @@ export function generateDemoHtml(fullMinCss, stats) {
             </tr>`;
   }).join('\n');
 
-  const QUAL_SCHEMES = [
+  const SCHEME_IDS = [
     'bright',
     'dark',
     'high-contrast',
@@ -114,7 +114,9 @@ export function generateDemoHtml(fullMinCss, stats) {
     'medium-contrast',
     'muted',
     'pale',
+    'prgn',
     'vibrant',
+    'ylorbr',
   ];
   const PFX = {
     'bright': 'bright',
@@ -124,13 +126,15 @@ export function generateDemoHtml(fullMinCss, stats) {
     'medium-contrast': 'mc',
     'muted': 'muted',
     'pale': 'pale',
+    'prgn': 'prgn',
     'vibrant': 'vibrant',
+    'ylorbr': 'ylorbr',
   };
 
   const swatches = [];
   const seenTokens = new Set();
 
-  for (const sId of QUAL_SCHEMES) {
+  for (const sId of SCHEME_IDS) {
     const scheme = snapshot.schemes[sId];
     if (!scheme) continue;
     const pfx = PFX[sId];
@@ -145,6 +149,18 @@ export function generateDemoHtml(fullMinCss, stats) {
         token,
         hex: c.hex,
       });
+    });
+  }
+
+  for (const item of snapshot.achromatic ?? []) {
+    const token = `--tol-${item.name}`;
+    if (seenTokens.has(token)) continue;
+    seenTokens.add(token);
+    swatches.push({
+      scheme: 'achromatic',
+      name: item.name,
+      token,
+      hex: item.hex,
     });
   }
 
@@ -1188,7 +1204,7 @@ ${rowsHtml}
 
     <section id="palettes">
       <h2>10. Colorblind-Safe Palette Explorer</h2>
-      <p>Explore scientific, colorblind-safe qualitative and diverging palettes (SRON). Click any swatch or token to copy its CSS custom property to the clipboard.</p>
+      <p>Explore scientific, colorblind-safe qualitative, diverging, sequential, and achromatic palettes (SRON). Click any swatch or token to copy its CSS custom property to the clipboard.</p>
       <div role="search">
         <input type="search" id="palette-search" placeholder="Search by scheme (e.g. vibrant), name (e.g. cyan), token, or hex..." aria-label="Search colorblind-safe palettes">
       </div>
