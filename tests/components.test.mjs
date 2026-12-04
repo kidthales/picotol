@@ -64,9 +64,10 @@ describe("Navigation and Form Control Baseline (nav.css & forms.css)", () => {
     // 4. Form controls inside nav
     assert.match(navCss, /& :where\(select,\s*input,\s*button\)\s*\{[^}]*width:\s*auto;/);
 
-    // 5. Breadcrumb silent separator
-    assert.match(navCss, /&\[aria-label="breadcrumb"\]/);
+    // 5. Breadcrumb silent separator & RTL mirroring
+    assert.match(navCss, /&\[aria-label="breadcrumb" i\]/);
     assert.match(navCss, /content:\s*">"\s*\/\s*""/);
+    assert.match(navCss, /&:dir\(rtl\)\s*\{\s*transform:\s*scaleX\(-1\);\s*\}/);
 
     // 6. Zero-width space marker for list item ergonomics
     assert.match(navCss, /:where\(nav li\)::before\s*\{[^}]*content:\s*"\\200B";/);
@@ -3629,6 +3630,54 @@ describe("Cards, Layout Grids, and Density Resets", () => {
     assert.ok(interactiveChipRule.rules.some((r) => r.selector === "&:hover"), "Interactive pill/chip must define &:hover");
     assert.ok(interactiveChipRule.rules.some((r) => r.selector === "&:focus-visible"), "Interactive pill/chip must define &:focus-visible");
     assert.ok(interactiveChipRule.rules.some((r) => r.selector === "&:active"), "Interactive pill/chip must define &:active");
+  });
+
+  test("RTL meter-mark pin/labels and case-insensitive breadcrumb RTL mirroring (#296 MVP 2)", () => {
+    const compParsed = parseCssBlock(extractLayerBlock(getDistCss(), "components"));
+    const baseParsed = parseCssBlock(extractLayerBlock(getDistCss(), "base"));
+    const coreBaseParsed = parseCssBlock(extractLayerBlock(getCoreCss(), "base"));
+
+    // 1. Meter mark pin &:before has inset-inline-start: 0 and &:dir(rtl) { transform: translateX(50%) }
+    const markerRule = compParsed.rules.find((r) =>
+      r.selector.includes(":where(.pt-gauge-marker, .pt-meter-mark")
+    );
+    assert.ok(markerRule, "dist/picotol.css must define :where(.pt-gauge-marker, .pt-meter-mark, ...)");
+
+    const pinRule = markerRule.rules.find((r) => r.selector === "&:before");
+    assert.ok(pinRule, "Meter mark must define &:before pin rule");
+    assert.equal(pinRule.declarations["inset-inline-start"], "0");
+    assert.equal(pinRule.declarations.transform, "translateX(-50%)");
+    const pinRtl = pinRule.rules.find((r) => r.selector === "&:dir(rtl)");
+    assert.ok(pinRtl, "Meter mark pin &:before must define &:dir(rtl)");
+    assert.equal(pinRtl.declarations.transform, "translateX(50%)");
+
+    // 2. End and center label :dir(rtl) transforms
+    const endLabelRule = markerRule.rules.find((r) => r.selector.includes('.pt-meter-mark--end'));
+    assert.ok(endLabelRule, "Meter mark must define end label alignment rule");
+    assert.equal(endLabelRule.declarations.transform, "translateX(-100%)");
+    const endLabelRtl = endLabelRule.rules.find((r) => r.selector === "&:dir(rtl)");
+    assert.ok(endLabelRtl, "End label rule must define &:dir(rtl)");
+    assert.equal(endLabelRtl.declarations.transform, "translateX(100%)");
+
+    const centerLabelRule = markerRule.rules.find((r) => r.selector.includes('.pt-meter-mark--center'));
+    assert.ok(centerLabelRule, "Meter mark must define center label alignment rule");
+    assert.equal(centerLabelRule.declarations.transform, "translateX(-50%)");
+    const centerLabelRtl = centerLabelRule.rules.find((r) => r.selector === "&:dir(rtl)");
+    assert.ok(centerLabelRtl, "Center label rule must define &:dir(rtl)");
+    assert.equal(centerLabelRtl.declarations.transform, "translateX(50%)");
+
+    // 3. Case-insensitive breadcrumb selector and :dir(rtl) > mirroring in full & core bundles
+    for (const [label, parsed] of [["dist/picotol.css", baseParsed], ["dist/picotol.core.css", coreBaseParsed]]) {
+      const navRule = parsed.rules.find((r) => r.selector === "nav");
+      assert.ok(navRule, `${label} must define nav rule`);
+      const breadcrumbRule = navRule.rules.find((r) => r.selector === '&[aria-label="breadcrumb" i]');
+      assert.ok(breadcrumbRule, `${label} nav must define &[aria-label="breadcrumb" i]`);
+      const sepRule = breadcrumbRule.rules.find((r) => r.selector === "& li:not(:last-child):after");
+      assert.ok(sepRule, `${label} breadcrumb must define & li:not(:last-child):after`);
+      const sepRtl = sepRule.rules.find((r) => r.selector === "&:dir(rtl)");
+      assert.ok(sepRtl, `${label} breadcrumb separator must define &:dir(rtl)`);
+      assert.equal(sepRtl.declarations.transform, "scaleX(-1)");
+    }
   });
 
 });

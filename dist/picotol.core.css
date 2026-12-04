@@ -674,13 +674,17 @@
       margin-bottom: 0;
     }
 
-    &[aria-label="breadcrumb"] {
+    &[aria-label="breadcrumb" i] {
       justify-content: flex-start;
 
       & li:not(:last-child):after {
         content: ">" / "";
         color: var(--pt-muted-color);
         margin-inline-start: .75rem;
+
+        &:dir(rtl) {
+          transform: scaleX(-1);
+        }
       }
     }
   }

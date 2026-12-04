@@ -674,13 +674,17 @@
       margin-bottom: 0;
     }
 
-    &[aria-label="breadcrumb"] {
+    &[aria-label="breadcrumb" i] {
       justify-content: flex-start;
 
       & li:not(:last-child):after {
         content: ">" / "";
         color: var(--pt-muted-color);
         margin-inline-start: .75rem;
+
+        &:dir(rtl) {
+          transform: scaleX(-1);
+        }
       }
     }
   }
@@ -1371,13 +1375,18 @@
 
     &:before {
       content: "";
+      top: -2px;
+      bottom: -2px;
       background-color: var(--pt-marker-color);
       border-radius: 1px;
       width: 2px;
       position: absolute;
-      top: -2px;
-      bottom: -2px;
+      inset-inline-start: 0;
       transform: translateX(-50%);
+
+      &:dir(rtl) {
+        transform: translateX(50%);
+      }
     }
 
     & :where(.pt-gauge-label, .pt-meter-label, [data-label]) {
@@ -1402,10 +1411,18 @@
 
     &:is([data-align="end"], .pt-meter-mark--end, .pt-gauge-marker--end) :where(.pt-gauge-label, .pt-meter-label, [data-label]), & > :is([data-align="end"], .pt-meter-mark--end, .pt-gauge-marker--end, .pt-meter-label--end, .pt-gauge-label--end) {
       transform: translateX(-100%);
+
+      &:dir(rtl) {
+        transform: translateX(100%);
+      }
     }
 
     &:is([data-align="center"], .pt-meter-mark--center, .pt-gauge-marker--center) :where(.pt-gauge-label, .pt-meter-label, [data-label]), & > :is([data-align="center"], .pt-meter-mark--center, .pt-gauge-marker--center, .pt-meter-label--center, .pt-gauge-label--center) {
       transform: translateX(-50%);
+
+      &:dir(rtl) {
+        transform: translateX(50%);
+      }
     }
 
     &:is(.pt-ok, [data-status="ok"]) {
