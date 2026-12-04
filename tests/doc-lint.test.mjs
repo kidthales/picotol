@@ -394,6 +394,22 @@ test('doc-lint: TEMPORARY_ALLOWLIST must remain empty following Issue #200 and h
   }
 });
 
+function parseReleaseNoteVersion(file) {
+  const match = file.match(/^RELEASE_NOTES_V(.+)\.md$/);
+  return match ? match[1].replaceAll('_', '.') : null;
+}
+
+function validateReleaseNoteCdn(file, content, currentVersion, sri) {
+  const entryVersion = parseReleaseNoteVersion(file);
+  const isHistoricalRelease = entryVersion !== currentVersion;
+  return validateDocCdn(
+    content,
+    isHistoricalRelease ? null : sri,
+    `docs/${file}`,
+    !isHistoricalRelease
+  );
+}
+
 test('doc-lint: validate CDN examples in README.md and current release notes are version-pinned with integrity from dist/sri.json (Issue #225)', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const currentVersion = pkg.version;
@@ -406,20 +422,14 @@ test('doc-lint: validate CDN examples in README.md and current release notes are
   const readmeCdnErrors = validateDocCdn(readmeContent, sri, 'README.md', true);
   assert.deepEqual(readmeCdnErrors, [], `README.md CDN validation errors: ${readmeCdnErrors.join(', ')}`);
 
-  // 2. Validate current release notes CDN examples
+  // 2. Validate current release notes CDN examples (unconditionally verify SRI when entryVersion === currentVersion)
   const currentReleaseNoteFile = `RELEASE_NOTES_V${currentVersion.replaceAll('.', '_')}.md`;
   const currentReleaseNotePath = path.join(ROOT, 'docs', currentReleaseNoteFile);
   const currentNoteContent = fs.readFileSync(currentReleaseNotePath, 'utf8');
-  const isHistoricalRelease = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8').includes(`## [${currentVersion}]`);
-  const currentNoteErrors = validateDocCdn(
-    currentNoteContent,
-    isHistoricalRelease ? null : sri,
-    `docs/${currentReleaseNoteFile}`,
-    !isHistoricalRelease
-  );
+  const currentNoteErrors = validateReleaseNoteCdn(currentReleaseNoteFile, currentNoteContent, currentVersion, sri);
   assert.deepEqual(currentNoteErrors, [], `Current release notes CDN validation errors: ${currentNoteErrors.join(', ')}`);
 
-  // 3. Validate all other release notes CDN URLs are version-pinned (zero unpinned CDN URLs across all docs)
+  // 3. Validate all release notes CDN URLs are version-pinned (and enforce SRI on active release notes)
   const releaseNoteFiles = fs
     .readdirSync(path.join(ROOT, 'docs'))
     .filter((f) => /^RELEASE_NOTES_.*\.md$/.test(f))
@@ -428,7 +438,7 @@ test('doc-lint: validate CDN examples in README.md and current release notes are
   for (const file of releaseNoteFiles) {
     const relPath = `docs/${file}`;
     const noteContent = fs.readFileSync(path.join(ROOT, 'docs', file), 'utf8');
-    const noteErrors = validateDocCdn(noteContent, null, relPath, false);
+    const noteErrors = validateReleaseNoteCdn(file, noteContent, currentVersion, sri);
     assert.deepEqual(noteErrors, [], `${relPath} CDN URL errors: ${noteErrors.join(', ')}`);
   }
 });
@@ -499,6 +509,24 @@ test('doc-lint: negative tests: unpinned CDN URLs, missing integrity, and mismat
     extractedUrls,
     ['https://unpkg.com/@kidthales/picotol@0.5.0/dist/picotol.min.css'],
     'Must parse URL cleanly without trailing backtick'
+  );
+
+  // 9. Active release notes (entryVersion === currentVersion) unconditionally validate SRI integrity against dist/sri.json
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const currentVersion = pkg.version;
+  const currentReleaseNoteFile = `RELEASE_NOTES_V${currentVersion.replaceAll('.', '_')}.md`;
+  const currentNoteContent = fs.readFileSync(path.join(ROOT, 'docs', currentReleaseNoteFile), 'utf8');
+  const expectedMinCssIntegrity = sri.files['dist/picotol.min.css'].integrity;
+  const tamperedNoteContent = currentNoteContent.replace(expectedMinCssIntegrity, 'sha384-TAMPERED_DIGEST');
+  assert.notEqual(
+    tamperedNoteContent,
+    currentNoteContent,
+    `Expected docs/${currentReleaseNoteFile} to contain dist/picotol.min.css integrity digest`
+  );
+  const tamperedNoteErrors = validateReleaseNoteCdn(currentReleaseNoteFile, tamperedNoteContent, currentVersion, sri);
+  assert.ok(
+    tamperedNoteErrors.some((e) => e.includes('integrity mismatch for "dist/picotol.min.css"')),
+    `Expected tampered active release notes digest to fail closed, got: ${tamperedNoteErrors.join('; ')}`
   );
 });
 
