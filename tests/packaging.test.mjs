@@ -3007,6 +3007,24 @@ ${publishNpmBlock}  publish-gpr:
       "Non-bare workflow path in rules.self-repository.ignore must fail auditZizmorConfig"
     );
 
+    const disabledTrustedErrs = auditZizmorConfig(
+      "rules:\n  use-trusted-publishing:\n    disable: true\n    ignore:\n      - release.yml:179\n  self-repository:\n    ignore:\n      - pages.yml\n      - release.yml\n",
+      liveRelease
+    );
+    assert.ok(
+      disabledTrustedErrs.some((e) => e.includes("rules.use-trusted-publishing.disable must not be true")),
+      "rules.use-trusted-publishing.disable: true alongside narrow pin must fail auditZizmorConfig"
+    );
+
+    const disabledSelfRepoErrs = auditZizmorConfig(
+      "rules:\n  use-trusted-publishing:\n    ignore:\n      - release.yml:179\n  self-repository:\n    disable: true\n    ignore:\n      - pages.yml\n      - release.yml\n",
+      liveRelease
+    );
+    assert.ok(
+      disabledSelfRepoErrs.some((e) => e.includes("rules.self-repository.disable must not be true")),
+      "rules.self-repository.disable: true alongside narrow pin must fail auditZizmorConfig"
+    );
+
     // Negative line-drift regression checks via auditZizmorConfig and full Gate 0 auditWorkflows()
     const driftedErrs = auditZizmorConfig(liveZizmor, `\n${liveRelease}`);
     assert.ok(

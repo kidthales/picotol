@@ -229,7 +229,12 @@ export function auditZizmorConfig(zizmorRaw, releaseRaw, errors = []) {
     return errors;
   }
 
-  const trustedIgnore = zizmorDoc?.rules?.['use-trusted-publishing']?.ignore;
+  const trustedRule = zizmorDoc?.rules?.['use-trusted-publishing'];
+  if (trustedRule?.disable === true) {
+    errors.push('.github/zizmor.yml rules.use-trusted-publishing.disable must not be true.');
+  }
+
+  const trustedIgnore = trustedRule?.ignore;
   if (!Array.isArray(trustedIgnore)) {
     errors.push('.github/zizmor.yml must define rules.use-trusted-publishing.ignore array.');
     return errors;
@@ -280,7 +285,12 @@ export function auditZizmorConfig(zizmorRaw, releaseRaw, errors = []) {
     );
   }
 
-  const selfRepoIgnore = zizmorDoc?.rules?.['self-repository']?.ignore;
+  const selfRepoRule = zizmorDoc?.rules?.['self-repository'];
+  if (selfRepoRule?.disable === true) {
+    errors.push('.github/zizmor.yml rules.self-repository.disable must not be true.');
+  }
+
+  const selfRepoIgnore = selfRepoRule?.ignore;
   const expectedSelfRepoIgnore = ['pages.yml', 'release.yml'];
   if (
     !Array.isArray(selfRepoIgnore) ||
