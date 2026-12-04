@@ -2600,6 +2600,18 @@ jobs:
       "npm cit",
       "npm install-ci-test",
       "|\n          { npm ci; }",
+      "npm ci --ignore-scripts false",
+      "npm --ignore-scripts false ci",
+      "npm --progress false ci",
+      "npm --audit false ci",
+      "npm --no-ignore-scripts false ci",
+      "env npm ci",
+      "env -u NODE_OPTIONS npm ci",
+      "command -p npm ci",
+      "|\n          >/dev/null npm ci",
+      "|\n          > /dev/null npm ci",
+      "2>/dev/null npm ci",
+      "exec -a mynpm npm ci",
     ]) {
       withTempWorkflows(
         {
@@ -2629,6 +2641,12 @@ jobs:
       "|\n          { npm ci --ignore-scripts; }",
       '|\n          echo "ok # not comment" \\\n          && npm ci --ignore-scripts',
       "|\n          echo 'ok \\\n          ' # comment \\\n          npm ci --ignore-scripts",
+      "npm --ignore-scripts true ci",
+      "npm ci --ignore-scripts true",
+      "npm --progress false ci --ignore-scripts",
+      "env npm ci --ignore-scripts",
+      "|\n          >/dev/null npm ci --ignore-scripts",
+      "command -v npm && npm ci --ignore-scripts",
     ]) {
       withTempWorkflows(
         {
@@ -2660,6 +2678,49 @@ jobs:
         assert.ok(
           errs.some((e) => e.includes("release.yml notify job must pass")),
           "Must reject notify falling back to github.sha instead of 'unverified'"
+        );
+      }
+    );
+
+    // 6o. R3-F2/R3-F3: Flag-first, wrapper-prefixed, and redirected forbidden npm/node verification commands
+    for (const forbiddenCmd of [
+      "npm --silent test",
+      "npm --silent t",
+      "npm --silent tst",
+      "npm --silent pack",
+      "npm --silent run lint",
+      "npm --silent run test",
+      "npm --silent run check:budgets",
+      "npm run --silent lint",
+      "npm run --if-present lint",
+      "npm run-script lint",
+      "node --watch --test",
+      "env npm --silent test",
+      "|\n          >/dev/null npm --silent run lint",
+    ]) {
+      withTempWorkflows(
+        {
+          "release.yml": baseReleaseYml.replace("run: npm run build", `run: ${forbiddenCmd}`),
+        },
+        (tempRoot) => {
+          const errs = auditWorkflows(tempRoot);
+          assert.ok(
+            errs.some((e) => e.includes("release.yml invokes forbidden verification command in 'run:'")),
+            `Must reject '${forbiddenCmd}' in run: scanner`
+          );
+        }
+      );
+    }
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replace("run: npm run build", "run: npm --silent run custom-script"),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        assert.ok(
+          errs.some((e) => e.includes("release.yml invokes unapproved 'npm run custom-script'")),
+          "Must reject flag-first unapproved 'npm --silent run custom-script'"
         );
       }
     );
@@ -3094,6 +3155,38 @@ ${publishNpmBlock}  publish-gpr:
             'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          { npm install evil-pkg; }\n          npm publish --provenance --access public --tag "$DIST_TAG"',
         },
         expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "npm --fund false install evil-pkg space-separated boolean bypass in publish-npm (R3-F1)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --fund false install evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "npm --timing true exec evil-pkg space-separated boolean bypass in publish-npm (R3-F1)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --timing true exec evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run 'npm --timing true exec evil-pkg'",
+      },
+      {
+        name: "env npm install evil-pkg wrapper bypass in publish-npm (R3-F3)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          env npm install evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: ">/dev/null npm exec evil-pkg redirection bypass in publish-npm (R3-F3)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          >/dev/null npm exec evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run '>/dev/null npm exec evil-pkg'",
       },
       {
         name: "non-secrets scoped registry npm_config_//registry.npmjs.org/:_authToken in step.env value",

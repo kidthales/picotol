@@ -645,9 +645,18 @@ describe("Component Semantics and Non-Text Affordances", () => {
         return effective;
       }
 
+      function entryOrAncestorHasStatusAttr(entry) {
+        for (let cur = entry; cur; cur = cur.parentEntry) {
+          if (cur.selectors.some((sel) => selectorHasAttribute(sel, "data-status"))) {
+            return true;
+          }
+        }
+        return false;
+      }
+
       const out = [];
       for (const entry of ast.styleRules) {
-        if (!entry.selectors.some((sel) => selectorHasAttribute(sel, "data-status"))) continue;
+        if (!entryOrAncestorHasStatusAttr(entry)) continue;
         const effective = getEffectiveSelectors(entry);
         for (const sel of effective) {
           if (sel.includes("[data-status")) out.push(sel);
@@ -700,6 +709,18 @@ describe("Component Semantics and Non-Text Affordances", () => {
     ]) {
       assert.ok(!stripCssComments(css).includes("[data-status"), `${name} must not contain [data-status] selectors`);
     }
+
+    // 3. Nested rules inheriting [data-status] solely via parentEntry must still be collected (R3-F4)
+    const nestedAst = parseLightningAst(
+      `.pt-callout[data-status="ok"] { & > .title { color: red; } .sub { color: blue; } }`,
+      "nested-status-fixture"
+    );
+    const nestedCollected = collectEffectiveStatusSelectors(nestedAst);
+    assert.deepEqual(nestedCollected, [
+      '.pt-callout[data-status="ok"]',
+      '.pt-callout[data-status="ok"] > .title',
+      '.pt-callout[data-status="ok"] .sub',
+    ]);
   });
 });
 
