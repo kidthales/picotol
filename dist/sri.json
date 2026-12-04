@@ -3,19 +3,19 @@
   "version": "1.0.0-beta.1",
   "files": {
     "dist/picotol.core.min.css": {
-      "bytes": 13714,
-      "gzipBytes": 4151,
-      "integrity": "sha384-XHMmZUCDaf/JkhLTYCPa6VR3tdlG77uhZHqThXg+08qihKHaN+V91CC2ylf9gVL5"
+      "bytes": 13848,
+      "gzipBytes": 4183,
+      "integrity": "sha384-eP2PaK6V4gwzPk64xgn/HMXQVsCquo8IrXfqcAcoPU6RMHBIfquQgexBFTm0oWTV"
     },
     "dist/picotol.min.css": {
-      "bytes": 40959,
-      "gzipBytes": 8718,
-      "integrity": "sha384-h9QtwZBGjyxfKirsXUowqpN4Q+PJu0HtFPJYhn7Eaxz/UkcZ7ryu6QbAPJCnkvNQ"
+      "bytes": 41967,
+      "gzipBytes": 8917,
+      "integrity": "sha384-sIJsc9ICLT5K+Y5+zg6Txu5sZXoeYGAFVDRWAtHkpTDO6UilvyZhCdYMnZl4pyqI"
     },
     "dist/picotol.layer.min.css": {
-      "bytes": 40959,
-      "gzipBytes": 8718,
-      "integrity": "sha384-h9QtwZBGjyxfKirsXUowqpN4Q+PJu0HtFPJYhn7Eaxz/UkcZ7ryu6QbAPJCnkvNQ"
+      "bytes": 41967,
+      "gzipBytes": 8917,
+      "integrity": "sha384-sIJsc9ICLT5K+Y5+zg6Txu5sZXoeYGAFVDRWAtHkpTDO6UilvyZhCdYMnZl4pyqI"
     }
   }
 }

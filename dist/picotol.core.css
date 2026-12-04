@@ -191,13 +191,13 @@
   }
 
   @media print {
-    :host, :root {
+    :host, :root, [data-theme="dark"], :host([data-theme="dark"]) {
       color-scheme: light;
       --pt-bg: #fff;
       --pt-color: #000;
     }
 
-    :where(nav, dialog, .pt-skip-to-content) {
+    :where(nav, dialog, .pt-skip-to-content, .pt-toast) {
       display: none !important;
     }
 
@@ -674,13 +674,18 @@
       margin-bottom: 0;
     }
 
-    &[aria-label="breadcrumb"] {
+    &[aria-label="breadcrumb" i] {
       justify-content: flex-start;
 
       & li:not(:last-child):after {
         content: ">" / "";
         color: var(--pt-muted-color);
         margin-inline-start: .75rem;
+      }
+
+      & li:not(:last-child):dir(rtl):after {
+        display: inline-block;
+        transform: scaleX(-1);
       }
     }
   }

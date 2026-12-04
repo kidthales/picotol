@@ -64,9 +64,10 @@ describe("Navigation and Form Control Baseline (nav.css & forms.css)", () => {
     // 4. Form controls inside nav
     assert.match(navCss, /& :where\(select,\s*input,\s*button\)\s*\{[^}]*width:\s*auto;/);
 
-    // 5. Breadcrumb silent separator
-    assert.match(navCss, /&\[aria-label="breadcrumb"\]/);
+    // 5. Breadcrumb silent separator & RTL mirroring
+    assert.match(navCss, /&\[aria-label="breadcrumb" i\]/);
     assert.match(navCss, /content:\s*">"\s*\/\s*""/);
+    assert.match(navCss, /& li:not\(:last-child\):dir\(rtl\)::after\s*\{[^}]*transform:\s*scaleX\(-1\);/);
 
     // 6. Zero-width space marker for list item ergonomics
     assert.match(navCss, /:where\(nav li\)::before\s*\{[^}]*content:\s*"\\200B";/);
@@ -170,10 +171,10 @@ describe("Typography, Reset, Print, and Icon Ergonomics (content.css & base.css)
     assert.match(baseCss, /:where\(\[hidden\]:not\(\[hidden="until-found" i\]\)\)\s*\{[^}]*display:\s*none !important;/);
 
     // 2. Print styles
-    assert.match(baseCss, /@media print\s*\{[\s\S]*?:root\s*\{[^}]*color-scheme:\s*light;/);
-    assert.match(baseCss, /--pt-bg:\s*#fff;/);
-    assert.match(baseCss, /--pt-color:\s*#000;/);
-    assert.match(baseCss, /:where\(nav,\s*dialog,\s*\.pt-skip-to-content\)\s*\{\s*display:\s*none !important;\s*\}/);
+    assert.match(baseCss, /@media print\s*\{[\s\S]*?:host,\s*:root,\s*\[data-theme="dark"\],\s*:host\(\[data-theme="dark"\]\)\s*\{[^}]*color-scheme:\s*light;/);
+    assert.match(baseCss, /--pt-bg:\s*#FFFFFF;/);
+    assert.match(baseCss, /--pt-color:\s*#000000;/);
+    assert.match(baseCss, /:where\(nav,\s*dialog,\s*\.pt-skip-to-content,\s*\.pt-toast\)\s*\{\s*display:\s*none !important;\s*\}/);
     assert.match(baseCss, /:where\(pre,\s*blockquote,\s*table,\s*article,\s*figure\)\s*\{\s*break-inside:\s*avoid;\s*\}/);
 
     // Compiled verification
@@ -3583,6 +3584,198 @@ describe("Cards, Layout Grids, and Density Resets", () => {
     );
   }
 });
+
+  test("Dropdown li/interactive padding & hover isolation and 24px target size on interactive .pt-copy-pill/.pt-chip (Issue #296)", () => {
+    const fullCss = getDistCss();
+    const compParsed = parseCssBlock(extractLayerBlock(fullCss, "components"));
+
+    // 1. Dropdown menu: li has padding 0 unless it has no interactive child; interactive items get width: 100% & text-align: start
+    const dropdownMenuRule = compParsed.rules.find((r) => r.selector.includes("details.pt-dropdown > ul"));
+    assert.ok(dropdownMenuRule, "dist/picotol.css must define details.pt-dropdown > ul rule");
+
+    const liRule = dropdownMenuRule.rules.find((r) => r.selector === "& li");
+    assert.ok(liRule, "Dropdown menu must define & li rule");
+    assert.equal(liRule.declarations.padding, "0", "Dropdown & li must reset padding to 0 to prevent double-padding");
+    assert.equal(liRule.declarations.cursor, undefined, "Dropdown & li must not set cursor: pointer");
+
+    const staticLiRule = liRule.rules.find((r) => r.selector === "&:not(:has(:where(a, button, .pt-menu-item)))");
+    assert.ok(staticLiRule, "Dropdown & li must pad only when it contains no interactive child");
+    assert.match(staticLiRule.declarations.padding, /^0?\.375rem var\(--pt-form-x\)$/);
+
+    const interactiveItemRule = dropdownMenuRule.rules.find((r) => r.selector === "& :where(a, button, .pt-menu-item)");
+    assert.ok(interactiveItemRule, "Dropdown menu must define & :where(a, button, .pt-menu-item)");
+    assert.equal(interactiveItemRule.declarations.width, "100%");
+    assert.equal(interactiveItemRule.declarations["text-align"], "start");
+    assert.match(interactiveItemRule.declarations.padding, /^0?\.375rem var\(--pt-form-x\)$/);
+    assert.equal(interactiveItemRule.declarations.cursor, "pointer");
+
+    // 2. Micro-action .pt-copy-pill and .pt-chip: static .pt-chip stays compact/non-clickable; interactive gets >= 24px target
+    const sharedChipRule = compParsed.rules.find((r) => r.selector === ":where(.pt-copy-pill, .pt-chip)");
+    assert.ok(sharedChipRule, "dist/picotol.css must define :where(.pt-copy-pill, .pt-chip)");
+    assert.equal(sharedChipRule.declarations.cursor, undefined, "Static .pt-chip must not inherit cursor: pointer");
+    assert.equal(sharedChipRule.declarations["min-height"], undefined, "Static .pt-chip must remain compact without min-height");
+    assert.equal(sharedChipRule.declarations["min-width"], undefined, "Static .pt-chip must remain compact without min-width");
+    assert.ok(
+      !sharedChipRule.rules.some((r) => /(:hover|:focus-visible|:active)/.test(r.selector)),
+      "Static .pt-chip must not receive hover/focus-visible/active affordances"
+    );
+
+    const interactiveChipRule = compParsed.rules.find(
+      (r) => r.selector === ':where(.pt-copy-pill, :is(button, a, [role="button"]).pt-chip)'
+    );
+    assert.ok(interactiveChipRule, 'dist/picotol.css must define :where(.pt-copy-pill, :is(button, a, [role="button"]).pt-chip)');
+    assert.equal(interactiveChipRule.declarations["min-height"], "max(24px, 1.5rem)");
+    assert.equal(interactiveChipRule.declarations["min-width"], "max(24px, 1.5rem)");
+    assert.equal(interactiveChipRule.declarations.cursor, "pointer");
+    assert.ok(interactiveChipRule.rules.some((r) => r.selector === "&:hover"), "Interactive pill/chip must define &:hover");
+    assert.ok(interactiveChipRule.rules.some((r) => r.selector === "&:focus-visible"), "Interactive pill/chip must define &:focus-visible");
+    assert.ok(interactiveChipRule.rules.some((r) => r.selector === "&:active"), "Interactive pill/chip must define &:active");
+  });
+
+  test("RTL meter-mark pin/labels and case-insensitive breadcrumb RTL mirroring (#296 MVP 2)", () => {
+    const compParsed = parseCssBlock(extractLayerBlock(getDistCss(), "components"));
+    const baseParsed = parseCssBlock(extractLayerBlock(getDistCss(), "base"));
+    const coreBaseParsed = parseCssBlock(extractLayerBlock(getCoreCss(), "base"));
+
+    // 1. Meter mark pin &:before has inset-inline-start: 0 and &:dir(rtl) { transform: translateX(50%) }
+    const markerRule = compParsed.rules.find((r) =>
+      r.selector.includes(":where(.pt-gauge-marker, .pt-meter-mark")
+    );
+    assert.ok(markerRule, "dist/picotol.css must define :where(.pt-gauge-marker, .pt-meter-mark, ...)");
+
+    const pinRule = markerRule.rules.find((r) => r.selector === "&:before");
+    assert.ok(pinRule, "Meter mark must define &:before pin rule");
+    assert.equal(pinRule.declarations["inset-inline-start"], "0");
+    assert.equal(pinRule.declarations.transform, "translateX(-50%)");
+    const pinRtl = markerRule.rules.find((r) => r.selector === "&:dir(rtl):before");
+    assert.ok(pinRtl, "Meter mark must define &:dir(rtl):before (valid pseudo-class before pseudo-element)");
+    assert.equal(pinRtl.declarations.transform, "translateX(50%)");
+
+    // 2. End and center label :dir(rtl) transforms
+    const endLabelRule = markerRule.rules.find((r) => r.selector.includes('.pt-meter-mark--end'));
+    assert.ok(endLabelRule, "Meter mark must define end label alignment rule");
+    assert.equal(endLabelRule.declarations.transform, "translateX(-100%)");
+    const endLabelRtl = endLabelRule.rules.find((r) => r.selector === "&:dir(rtl)");
+    assert.ok(endLabelRtl, "End label rule must define &:dir(rtl)");
+    assert.equal(endLabelRtl.declarations.transform, "translateX(100%)");
+
+    const centerLabelRule = markerRule.rules.find((r) => r.selector.includes('.pt-meter-mark--center'));
+    assert.ok(centerLabelRule, "Meter mark must define center label alignment rule");
+    assert.equal(centerLabelRule.declarations.transform, "translateX(-50%)");
+    const centerLabelRtl = centerLabelRule.rules.find((r) => r.selector === "&:dir(rtl)");
+    assert.ok(centerLabelRtl, "Center label rule must define &:dir(rtl)");
+    assert.equal(centerLabelRtl.declarations.transform, "translateX(50%)");
+
+    // 3. Case-insensitive breadcrumb selector and :dir(rtl) > mirroring in full & core bundles
+    for (const [label, parsed] of [["dist/picotol.css", baseParsed], ["dist/picotol.core.css", coreBaseParsed]]) {
+      const navRule = parsed.rules.find((r) => r.selector === "nav");
+      assert.ok(navRule, `${label} must define nav rule`);
+      const breadcrumbRule = navRule.rules.find((r) => r.selector === '&[aria-label="breadcrumb" i]');
+      assert.ok(breadcrumbRule, `${label} nav must define &[aria-label="breadcrumb" i]`);
+      const sepRule = breadcrumbRule.rules.find((r) => r.selector === "& li:not(:last-child):after");
+      assert.ok(sepRule, `${label} breadcrumb must define & li:not(:last-child):after`);
+      const sepRtl = breadcrumbRule.rules.find((r) => r.selector === "& li:not(:last-child):dir(rtl):after");
+      assert.ok(sepRtl, `${label} breadcrumb must define & li:not(:last-child):dir(rtl):after`);
+      assert.equal(sepRtl.declarations.transform, "scaleX(-1)");
+    }
+  });
+
+  test("forced-colors system-color state differentiation on .pt-dot, 1px CanvasText borders on .pt-toast/[data-tooltip]::before, and @media print hardening (Issue #296 MVP 3)", () => {
+    const compCss = getSrcComponentsCss();
+    const baseCss = getSrcBaseCss();
+    const fullCss = getDistCss();
+    const coreCss = getCoreCss();
+    const fullMin = getDistMinCss();
+
+    // 1. .pt-dot forced-colors state differentiation in src/components.css and compiled dist
+    assert.match(compCss, /:where\(\.pt-dot\)[\s\S]*?--pt-dot-hc-bg:\s*Canvas;/);
+    assert.match(compCss, /:where\(\.pt-dot\)[\s\S]*?--pt-dot-hc-border:\s*GrayText;/);
+    assert.match(compCss, /:where\(\.pt-dot\)[\s\S]*?--pt-dot-hc-bg:\s*Highlight;/);
+    assert.match(compCss, /:where\(\.pt-dot\)[\s\S]*?--pt-dot-hc-bg:\s*Mark;/);
+    assert.match(compCss, /:where\(\.pt-dot\)[\s\S]*?--pt-dot-hc-outline:\s*2px solid Highlight;/);
+    assert.match(compCss, /:where\(\.pt-dot\)[\s\S]*?--pt-dot-hc-bg:\s*LinkText;/);
+
+    const compParsed = parseCssBlock(extractLayerBlock(fullCss, "components"));
+    const dotRule = compParsed.rules.find((r) => r.selector === ":where(.pt-dot)");
+    assert.ok(dotRule, "dist/picotol.css must define :where(.pt-dot)");
+    const dotForcedColors = dotRule.rules.find((r) => r.selector === "@media (forced-colors: active)");
+    assert.ok(dotForcedColors, ":where(.pt-dot) must define @media (forced-colors: active)");
+    assert.equal(dotForcedColors.declarations.border, "1px solid canvastext");
+    assert.equal(dotForcedColors.declarations["border-color"], "var(--pt-dot-hc-border, CanvasText)");
+    assert.equal(dotForcedColors.declarations["background-color"], "var(--pt-dot-hc-bg, CanvasText)");
+    assert.equal(dotForcedColors.declarations.outline, "var(--pt-dot-hc-outline, none)");
+
+    const dotIdleRule = dotRule.rules.find((r) => r.selector.includes('[data-status="idle"]'));
+    assert.equal(dotIdleRule?.declarations["--pt-dot-hc-bg"], "Canvas");
+    assert.equal(dotIdleRule?.declarations["--pt-dot-hc-border"], "GrayText");
+    const dotOkRule = dotRule.rules.find((r) => r.selector.includes(".pt-dot--ok"));
+    assert.equal(dotOkRule?.declarations["--pt-dot-hc-bg"], "Highlight");
+    assert.equal(dotOkRule?.declarations["--pt-dot-hc-border"], "Highlight");
+    const dotWarningRule = dotRule.rules.find((r) => r.selector.includes(".pt-dot--warning"));
+    assert.equal(dotWarningRule?.declarations["--pt-dot-hc-bg"], "Mark");
+    const dotCriticalRule = dotRule.rules.find((r) => r.selector.includes(".pt-dot--critical"));
+    assert.equal(dotCriticalRule?.declarations["--pt-dot-hc-outline"], "2px solid Highlight");
+    const dotInfoRule = dotRule.rules.find((r) => r.selector.includes(".pt-dot--info"));
+    assert.equal(dotInfoRule?.declarations["--pt-dot-hc-bg"], "LinkText");
+    assert.equal(dotInfoRule?.declarations["--pt-dot-hc-border"], "LinkText");
+
+    // 2. .pt-toast and [data-tooltip]::before 1px solid CanvasText border in forced-colors: active
+    const topForcedColors = compParsed.rules.find((r) => r.selector === "@media (forced-colors: active)");
+    assert.ok(topForcedColors, "dist/picotol.css components layer must define top-level @media (forced-colors: active)");
+    const toastForcedColors = topForcedColors.rules.find((r) => r.selector === ":where(.pt-toast)");
+    assert.ok(toastForcedColors, "@media (forced-colors: active) must style :where(.pt-toast)");
+    assert.equal(toastForcedColors.declarations.border, "1px solid canvastext");
+
+    const tooltipRule = compParsed.rules.find((r) => r.selector.startsWith("[data-tooltip]:not("));
+    assert.ok(tooltipRule, "dist/picotol.css must define [data-tooltip] rule");
+    const tooltipHoverRule = tooltipRule.rules.find((r) => r.selector === "&:is(:hover, :focus-visible)");
+    assert.ok(tooltipHoverRule, "[data-tooltip] must define &:is(:hover, :focus-visible)");
+    const tooltipBeforeRule = tooltipHoverRule.rules.find((r) => r.selector === "&:before");
+    assert.ok(tooltipBeforeRule, "[data-tooltip] hover/focus must define &:before");
+    const tooltipForcedColors = tooltipBeforeRule.rules.find((r) => r.selector === "@media (forced-colors: active)");
+    assert.ok(tooltipForcedColors, "[data-tooltip]::before must define @media (forced-colors: active)");
+    assert.equal(tooltipForcedColors.declarations.border, "1px solid canvastext");
+
+    assert.ok(/canvastext/i.test(fullMin), "dist/picotol.min.css must preserve CanvasText in forced-colors");
+
+    // 3. @media print hardening in src/base.css and compiled bundles
+    assert.match(baseCss, /--pt-bg:\s*#FFFFFF;/);
+    assert.match(baseCss, /--pt-color:\s*#000000;/);
+    assert.match(baseCss, /\[data-theme="dark"\],\s*:host\(\[data-theme="dark"\]\)/);
+    assert.match(baseCss, /\.pt-toast\)\s*\{\s*display:\s*none !important;\s*\}/);
+
+    for (const [label, css] of [["dist/picotol.css", fullCss], ["dist/picotol.core.css", coreCss]]) {
+      const baseParsed = parseCssBlock(extractLayerBlock(css, "base"));
+      const printRule = baseParsed.rules.find((r) => r.selector === "@media print");
+      assert.ok(printRule, `${label} must declare @media print`);
+      const printThemeRule = printRule.rules.find((r) => {
+        const parts = splitSelectors(r.selector);
+        return (
+          parts.includes(":host") &&
+          parts.includes(":root") &&
+          parts.includes('[data-theme="dark"]') &&
+          parts.includes(':host([data-theme="dark"])')
+        );
+      });
+      assert.ok(printThemeRule, `${label} @media print must reset color-scheme: light on :host, :root, [data-theme="dark"], :host([data-theme="dark"])`);
+      assert.equal(printThemeRule.declarations["color-scheme"], "light");
+      assert.ok(
+        printRule.rules.some((r) => r.selector.includes(".pt-toast") && r.declarations.display === "none !important"),
+        `${label} @media print must hide .pt-toast`
+      );
+      assert.notEqual(
+        printThemeRule.declarations["color-scheme"],
+        "dark",
+        `${label} @media print must not retain dark color-scheme on [data-theme="dark"]`
+      );
+    }
+
+    // 4. Negative & boundary assertions: no raw 3-digit #fff/#000 in @media print, and idle dot must not use Highlight/Mark
+    const printBlock = baseCss.match(/@media print\s*\{[\s\S]*?\n\s{2}\}/)?.[0] || "";
+    assert.doesNotMatch(printBlock, /#fff\b|#000\b/i, "src/base.css @media print must use 6-digit #FFFFFF/#000000 hex");
+    assert.notEqual(dotIdleRule?.declarations["--pt-dot-hc-bg"], "Highlight", "Idle .pt-dot must not use Highlight in forced-colors");
+    assert.notEqual(dotIdleRule?.declarations["--pt-dot-hc-bg"], "Mark", "Idle .pt-dot must not use Mark in forced-colors");
+  });
 
 });
 
