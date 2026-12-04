@@ -681,10 +681,11 @@
         content: ">" / "";
         color: var(--pt-muted-color);
         margin-inline-start: .75rem;
+      }
 
-        &:dir(rtl) {
-          transform: scaleX(-1);
-        }
+      & li:not(:last-child):dir(rtl):after {
+        display: inline-block;
+        transform: scaleX(-1);
       }
     }
   }

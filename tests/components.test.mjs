@@ -67,7 +67,7 @@ describe("Navigation and Form Control Baseline (nav.css & forms.css)", () => {
     // 5. Breadcrumb silent separator & RTL mirroring
     assert.match(navCss, /&\[aria-label="breadcrumb" i\]/);
     assert.match(navCss, /content:\s*">"\s*\/\s*""/);
-    assert.match(navCss, /&:dir\(rtl\)\s*\{\s*transform:\s*scaleX\(-1\);\s*\}/);
+    assert.match(navCss, /& li:not\(:last-child\):dir\(rtl\)::after\s*\{[^}]*transform:\s*scaleX\(-1\);/);
 
     // 6. Zero-width space marker for list item ergonomics
     assert.match(navCss, /:where\(nav li\)::before\s*\{[^}]*content:\s*"\\200B";/);
@@ -3647,8 +3647,8 @@ describe("Cards, Layout Grids, and Density Resets", () => {
     assert.ok(pinRule, "Meter mark must define &:before pin rule");
     assert.equal(pinRule.declarations["inset-inline-start"], "0");
     assert.equal(pinRule.declarations.transform, "translateX(-50%)");
-    const pinRtl = pinRule.rules.find((r) => r.selector === "&:dir(rtl)");
-    assert.ok(pinRtl, "Meter mark pin &:before must define &:dir(rtl)");
+    const pinRtl = markerRule.rules.find((r) => r.selector === "&:dir(rtl):before");
+    assert.ok(pinRtl, "Meter mark must define &:dir(rtl):before (valid pseudo-class before pseudo-element)");
     assert.equal(pinRtl.declarations.transform, "translateX(50%)");
 
     // 2. End and center label :dir(rtl) transforms
@@ -3674,8 +3674,8 @@ describe("Cards, Layout Grids, and Density Resets", () => {
       assert.ok(breadcrumbRule, `${label} nav must define &[aria-label="breadcrumb" i]`);
       const sepRule = breadcrumbRule.rules.find((r) => r.selector === "& li:not(:last-child):after");
       assert.ok(sepRule, `${label} breadcrumb must define & li:not(:last-child):after`);
-      const sepRtl = sepRule.rules.find((r) => r.selector === "&:dir(rtl)");
-      assert.ok(sepRtl, `${label} breadcrumb separator must define &:dir(rtl)`);
+      const sepRtl = breadcrumbRule.rules.find((r) => r.selector === "& li:not(:last-child):dir(rtl):after");
+      assert.ok(sepRtl, `${label} breadcrumb must define & li:not(:last-child):dir(rtl):after`);
       assert.equal(sepRtl.declarations.transform, "scaleX(-1)");
     }
   });

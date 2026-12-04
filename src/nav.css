@@ -34,7 +34,10 @@
         content: ">" / "";
         margin-inline-start: 0.75rem;
         color: var(--pt-muted-color);
-        &:dir(rtl) { transform: scaleX(-1); }
+      }
+      & li:not(:last-child):dir(rtl)::after {
+        display: inline-block;
+        transform: scaleX(-1);
       }
     }
   }

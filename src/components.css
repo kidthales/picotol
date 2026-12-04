@@ -678,8 +678,8 @@
       background-color: var(--pt-marker-color);
       border-radius: 1px;
       transform: translateX(-50%);
-      &:dir(rtl) { transform: translateX(50%); }
     }
+    &:dir(rtl)::before { transform: translateX(50%); }
 
     & :where(.pt-gauge-label, .pt-meter-label, [data-label]) {
       position: absolute;
