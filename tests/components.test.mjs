@@ -40,7 +40,6 @@ import {
   splitSelectors,
   getPicotolTokens,
 } from "./helpers/tokens.mjs";
-import { matchesSimpleSelector, resolveCustomProp } from "./helpers/css-cascade.mjs";
 import {
   parseLightningAst,
   selectorHasClass,
@@ -56,6 +55,8 @@ import {
   hasVarReference,
   hasMaxDimensionPx,
   getTranslateXPct,
+  matchesSelector,
+  resolveCustomPropAst,
 } from "./helpers/css-ast.mjs";
 
 describe("Navigation and Form Control Baseline (nav.css & forms.css)", () => {
@@ -186,10 +187,8 @@ describe("Typography, Reset, Print, and Icon Ergonomics (content.css & base.css)
     assert.match(baseCss, /& > :where\(main,\s*\[role="main"\]\)\s*\{[^}]*flex:\s*1 0 auto;/);
     assert.match(baseCss, /:where\(\[hidden\]:not\(\[hidden="until-found" i\]\)\)\s*\{[^}]*display:\s*none !important;/);
 
-    // 2. Print styles
+    // 2. Print styles (color-scheme: light resolves light-dark() tokens without duplicating hexes)
     assert.match(baseCss, /@media print\s*\{[\s\S]*?:host,\s*:root,\s*\[data-theme="dark"\],\s*:host\(\[data-theme="dark"\]\)\s*\{[^}]*color-scheme:\s*light;/);
-    assert.match(baseCss, /--pt-bg:\s*#FFFFFF;/);
-    assert.match(baseCss, /--pt-color:\s*#000000;/);
     assert.match(baseCss, /:where\(nav,\s*dialog,\s*\.pt-skip-to-content,\s*\.pt-toast\)\s*\{\s*display:\s*none !important;\s*\}/);
     assert.match(baseCss, /:where\(pre,\s*blockquote,\s*table,\s*article,\s*figure\)\s*\{\s*break-inside:\s*avoid;\s*\}/);
 
@@ -1016,57 +1015,85 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
     const fullMin = getDistMinCss();
     const statuses = ["ok", "info", "warning", "critical"];
 
-    const componentsBlock = extractLayerBlock(fullCss, "components");
-    assert.ok(componentsBlock, "dist/picotol.css must define @layer picotol.components");
-    const parsed = parseCssBlock(componentsBlock);
+    const fullAst = parseLightningAst(fullCss, "dist/picotol.css");
 
     // 1. Callout declarations (.pt-callout)
-    const calloutRule = parsed.rules.find((r) => r.selector === ":where(.pt-callout)");
-    assert.ok(calloutRule, "dist/picotol.css must define :where(.pt-callout)");
+    const calloutRules = fullAst.styleRules.filter(
+      (r) => r.layer === "picotol.components" && r.parentSelectors?.some((sel) => selectorHasClass(sel, "pt-callout"))
+    );
+    assert.ok(
+      fullAst.styleRules.some((r) => r.layer === "picotol.components" && r.selectors.some((sel) => selectorHasClass(sel, "pt-callout"))),
+      "dist/picotol.css must define :where(.pt-callout)"
+    );
     for (const status of statuses) {
-      const statusChild = calloutRule.rules.find((r) => r.selector.includes(`[data-status="${status}"]`));
+      const statusChild = calloutRules.find((r) =>
+        r.selectors.some((sel) => selectorHasAttribute(sel, "data-status", status))
+      );
       assert.ok(statusChild, `.pt-callout must nest [data-status="${status}"]`);
-      assert.equal(statusChild.declarations["--pt-callout-border"], `var(--pt-status-${status}-border)`);
-      assert.equal(statusChild.declarations["--pt-callout-bg"], `var(--pt-status-${status}-bg)`);
+      assert.equal(getCustomPropertyValueText(statusChild, "--pt-callout-border"), `var(--pt-status-${status}-border)`);
+      assert.equal(getCustomPropertyValueText(statusChild, "--pt-callout-bg"), `var(--pt-status-${status}-bg)`);
     }
 
     // 2. Dot declarations (.pt-dot)
-    const dotRule = parsed.rules.find((r) => r.selector === ":where(.pt-dot)");
-    assert.ok(dotRule, "dist/picotol.css must define :where(.pt-dot)");
+    const dotRules = fullAst.styleRules.filter(
+      (r) => r.layer === "picotol.components" && r.parentSelectors?.some((sel) => selectorHasClass(sel, "pt-dot"))
+    );
+    assert.ok(
+      fullAst.styleRules.some((r) => r.layer === "picotol.components" && r.selectors.some((sel) => selectorHasClass(sel, "pt-dot"))),
+      "dist/picotol.css must define :where(.pt-dot)"
+    );
     for (const status of statuses) {
-      const statusChild = dotRule.rules.find(
-        (r) => r.selector.includes(`.pt-dot--${status}`) && r.selector.includes(`[data-status="${status}"]`)
+      const statusChild = dotRules.find((r) =>
+        r.selectors.some((sel) => selectorHasClass(sel, `pt-dot--${status}`) && selectorHasAttribute(sel, "data-status", status))
       );
       assert.ok(statusChild, `.pt-dot must pair .pt-dot--${status} and [data-status="${status}"]`);
-      assert.equal(statusChild.declarations["background-color"], `var(--pt-status-${status}-fg)`);
+      assert.ok(
+        hasVarReference(getDeclaration(statusChild, "background-color"), `--pt-status-${status}-fg`),
+        `.pt-dot ${status} must bind background-color to --pt-status-${status}-fg`
+      );
       if (status === "ok") {
-        assert.equal(statusChild.declarations["box-shadow"], "0 0 0 2px var(--pt-status-ok-bg)");
+        assert.ok(
+          hasVarReference(getDeclaration(statusChild, "box-shadow"), "--pt-status-ok-bg"),
+          ".pt-dot ok must bind box-shadow halo to --pt-status-ok-bg"
+        );
       }
     }
-    const neutralDotRule = dotRule.rules.find(
-      (r) => r.selector.includes('[data-status="idle"]') && r.selector.includes('[data-status="neutral"]')
+    const neutralDotRule = dotRules.find((r) =>
+      r.selectors.some((sel) => selectorHasAttribute(sel, "data-status", "idle") && selectorHasAttribute(sel, "data-status", "neutral"))
     );
     assert.ok(neutralDotRule, '.pt-dot must support [data-status="idle"] and [data-status="neutral"]');
-    assert.equal(neutralDotRule.declarations["background-color"], "var(--pt-muted-border)");
+    assert.ok(
+      hasVarReference(getDeclaration(neutralDotRule, "background-color"), "--pt-muted-border"),
+      '.pt-dot idle/neutral must bind background-color to --pt-muted-border'
+    );
 
-    // 3. Progress & Meter declarations + cascade resolution on .pt-meter > .pt-progress > .pt-progress-fill
+    // 3. Progress & Meter declarations + AST cascade resolution on .pt-meter > .pt-progress > .pt-progress-fill
     for (const status of statuses) {
-      const progressStatusRule = parsed.rules.find(
-        (r) => r.selector.trim().startsWith(":where(") && r.selector.includes(`.pt-progress[data-status="${status}"]`)
+      const progressStatusRule = fullAst.styleRules.find(
+        (r) =>
+          r.layer === "picotol.components" &&
+          r.selectors.some(
+            (sel) =>
+              sel[0]?.type === "pseudo-class" &&
+              sel[0]?.kind === "where" &&
+              selectorHasClass(sel, "pt-progress") &&
+              selectorHasAttribute(sel, "data-status", status)
+          )
       );
       assert.ok(progressStatusRule, `dist/picotol.css must define :where(...) progress rule for "${status}"`);
-      assert.equal(progressStatusRule.declarations["--pt-progress-fill"], `var(--pt-status-${status}-fg)`);
-      assert.equal(progressStatusRule.declarations["--pt-marker-color"], `var(--pt-status-${status}-fg)`);
+      assert.equal(getCustomPropertyValueText(progressStatusRule, "--pt-progress-fill"), `var(--pt-status-${status}-fg)`);
+      assert.equal(getCustomPropertyValueText(progressStatusRule, "--pt-marker-color"), `var(--pt-status-${status}-fg)`);
     }
 
-    // Cascade resolution over @layer picotol.components for progress/meter custom properties
-    // (evaluated via tests/helpers/css-cascade.mjs).
+    // Cascade resolution over @layer picotol.components via LightningCSS AST (tests/helpers/css-ast.mjs).
+    const compStyleRules = fullAst.styleRules;
+    const astCascadeOpts = { layer: "picotol.components" };
 
     // Baseline container pattern without status resolves to --pt-primary
     const baseMeter = { tag: "div", classes: new Set(["pt-meter"]), parent: null };
     const baseTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", parent: baseMeter };
     const baseFill = { tag: "div", classes: new Set(["pt-progress-fill", "pt-meter-fill"]), parent: baseTrack };
-    assert.equal(resolveCustomProp(parsed.rules, baseFill, "--pt-progress-fill"), "var(--pt-primary)");
+    assert.equal(resolveCustomPropAst(compStyleRules, baseFill, "--pt-progress-fill", astCascadeOpts), "var(--pt-primary)");
 
     // Container pattern with .pt-meter[data-status] and .pt-meter.pt-progress-* recolors inner track & fill
     for (const status of statuses) {
@@ -1074,12 +1101,12 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       const attrTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", parent: attrMeter };
       const attrFill = { tag: "div", classes: new Set(["pt-progress-fill", "pt-meter-fill"]), parent: attrTrack };
       assert.equal(
-        resolveCustomProp(parsed.rules, attrFill, "--pt-progress-fill"),
+        resolveCustomPropAst(compStyleRules, attrFill, "--pt-progress-fill", astCascadeOpts),
         `var(--pt-status-${status}-fg)`,
         `.pt-meter[data-status="${status}"] must recolor inner .pt-progress-fill`
       );
       assert.equal(
-        resolveCustomProp(parsed.rules, attrTrack, "--pt-marker-color"),
+        resolveCustomPropAst(compStyleRules, attrTrack, "--pt-marker-color", astCascadeOpts),
         `var(--pt-status-${status}-fg)`,
         `.pt-meter[data-status="${status}"] must propagate --pt-marker-color to inner .pt-progress`
       );
@@ -1088,7 +1115,7 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       const clsTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", parent: clsMeter };
       const clsFill = { tag: "div", classes: new Set(["pt-progress-fill", "pt-meter-fill"]), parent: clsTrack };
       assert.equal(
-        resolveCustomProp(parsed.rules, clsFill, "--pt-progress-fill"),
+        resolveCustomPropAst(compStyleRules, clsFill, "--pt-progress-fill", astCascadeOpts),
         `var(--pt-status-${status}-fg)`,
         `.pt-meter.pt-progress-${status} must recolor inner .pt-progress-fill`
       );
@@ -1099,7 +1126,7 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
     const okAttrInnerTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", dataStatus: "ok", parent: critAttrMeter };
     const okAttrInnerFill = { tag: "div", classes: new Set(["pt-progress-fill"]), parent: okAttrInnerTrack };
     assert.equal(
-      resolveCustomProp(parsed.rules, okAttrInnerFill, "--pt-progress-fill"),
+      resolveCustomPropAst(compStyleRules, okAttrInnerFill, "--pt-progress-fill", astCascadeOpts),
       "var(--pt-status-ok-fg)",
       'Explicit inner .pt-progress[data-status="ok"] must override parent .pt-meter[data-status="critical"]'
     );
@@ -1107,7 +1134,7 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
     const okClsInnerTrack = { tag: "div", classes: new Set(["pt-progress", "pt-progress-ok"]), role: "progressbar", parent: critAttrMeter };
     const okClsInnerFill = { tag: "div", classes: new Set(["pt-progress-fill"]), parent: okClsInnerTrack };
     assert.equal(
-      resolveCustomProp(parsed.rules, okClsInnerFill, "--pt-progress-fill"),
+      resolveCustomPropAst(compStyleRules, okClsInnerFill, "--pt-progress-fill", astCascadeOpts),
       "var(--pt-status-ok-fg)",
       'Explicit inner .pt-progress.pt-progress-ok must override parent .pt-meter[data-status="critical"]'
     );
@@ -1116,7 +1143,7 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
     const okClsUnderClsTrack = { tag: "div", classes: new Set(["pt-progress", "pt-progress-ok"]), role: "progressbar", parent: critClsMeter };
     const okClsUnderClsFill = { tag: "div", classes: new Set(["pt-progress-fill"]), parent: okClsUnderClsTrack };
     assert.equal(
-      resolveCustomProp(parsed.rules, okClsUnderClsFill, "--pt-progress-fill"),
+      resolveCustomPropAst(compStyleRules, okClsUnderClsFill, "--pt-progress-fill", astCascadeOpts),
       "var(--pt-status-ok-fg)",
       "Explicit inner .pt-progress.pt-progress-ok must override parent .pt-meter.pt-progress-critical"
     );
@@ -1126,7 +1153,7 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
     const mixedTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", parent: mixedMeter };
     const mixedFill = { tag: "div", classes: new Set(["pt-progress-fill"]), parent: mixedTrack };
     assert.equal(
-      resolveCustomProp(parsed.rules, mixedFill, "--pt-progress-fill"),
+      resolveCustomPropAst(compStyleRules, mixedFill, "--pt-progress-fill", astCascadeOpts),
       "var(--pt-status-critical-fg)",
       'Mixed .pt-meter.pt-progress-ok[data-status="critical"] must resolve by source order to critical'
     );
@@ -1136,38 +1163,42 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
     const wrappedTrack = { tag: "div", classes: new Set(["pt-progress"]), role: "progressbar", parent: wrappedWrapper };
     const wrappedFill = { tag: "div", classes: new Set(["pt-progress-fill"]), parent: wrappedTrack };
     assert.equal(
-      resolveCustomProp(parsed.rules, wrappedFill, "--pt-progress-fill"),
+      resolveCustomPropAst(compStyleRules, wrappedFill, "--pt-progress-fill", astCascadeOpts),
       "var(--pt-primary)",
       'Intermediate wrapper between .pt-meter[data-status="critical"] and .pt-progress must not be recolored (direct-child only)'
     );
 
-    // Negative controls for the strict cascade evaluator:
+    // Negative controls for the strict AST cascade evaluator:
     // (a) Unsupported selector tokens throw rather than silently matching.
-    assert.throws(() => matchesSimpleSelector(".pt-progress:hover", baseTrack), /Unsupported selector token/);
-    assert.throws(() => matchesSimpleSelector('.pt-progress[data-foo="bar"]', baseTrack), /Unsupported attribute selector/);
-    assert.throws(() => matchesSimpleSelector(".pt-meter .pt-progress", baseTrack), /Unsupported selector token/);
+    assert.throws(() => matchesSelector(".pt-progress:hover", baseTrack), /Unsupported pseudo-class/);
+    assert.throws(() => matchesSelector('.pt-progress[data-foo="bar"]', baseTrack), /Unsupported attribute selector/);
+    assert.throws(() => matchesSelector(".pt-meter .pt-progress", baseTrack), /Unsupported combinator/);
     // (b) Mutation control: a deliberately mis-ordered base rule after status rules causes the cascade check to fail.
-    const misorderedRules = parseCssBlock(`
+    const misorderedAst = parseLightningAst(`
       :where(.pt-progress-ok) { --pt-progress-fill: var(--pt-status-ok-fg); }
       :where(progress, .pt-progress, [role="progressbar"], .pt-meter) { --pt-progress-fill: var(--pt-primary); }
-    `).rules;
+    `, "misordered.css");
     assert.equal(
-      resolveCustomProp(misorderedRules, okClsInnerFill, "--pt-progress-fill"),
+      resolveCustomPropAst(misorderedAst.styleRules, okClsInnerFill, "--pt-progress-fill"),
       "var(--pt-primary)",
       "Mutation control: base rule placed after status rule must clobber status fill"
     );
     // (c) Mutation control: omitting .pt-progress-* from the parent :not() guard reproduces the W-1 precedence inversion.
-    const unguardedRules = parseCssBlock(`
+    const unguardedAst = parseLightningAst(`
       :where(.pt-progress-ok) { --pt-progress-fill: var(--pt-status-ok-fg); }
       :where(.pt-meter[data-status="critical"] > :where(progress, .pt-progress, [role="progressbar"]):not([data-status])) {
         --pt-progress-fill: var(--pt-status-critical-fg);
       }
-    `).rules;
+    `, "unguarded.css");
     assert.equal(
-      resolveCustomProp(unguardedRules, okClsInnerFill, "--pt-progress-fill"),
+      resolveCustomPropAst(unguardedAst.styleRules, okClsInnerFill, "--pt-progress-fill"),
       "var(--pt-status-critical-fg)",
       "Mutation control: unguarded parent rule must invert precedence over inner .pt-progress-ok"
     );
+
+    const componentsBlock = extractLayerBlock(fullCss, "components");
+    assert.ok(componentsBlock, "dist/picotol.css must define @layer picotol.components");
+    const parsed = parseCssBlock(componentsBlock);
 
     // 4. Badge, Indicator, and Chip declarations + .pt-valid/.pt-invalid retention & shadowed .pt-warning purge
     for (const status of statuses) {
@@ -3899,27 +3930,40 @@ describe("Cards, Layout Grids, and Density Resets", () => {
       assert.equal(getDeclaration(tooltipFc, "border")?.value?.color, "canvastext");
     }
 
-    // 3. @media print hardening across full & core bundles: color-scheme: light AND full dark-theme token reset
-    const expectedPrintTokens = {
-      "--pt-bg": "#FFFFFF",
-      "--pt-surface": "#DDDDDD",
-      "--pt-color": "#000000",
-      "--pt-muted-color": "#444444",
-      "--pt-muted-border": "#888888",
-      "--pt-valid": "#006644",
-      "--pt-warning": "#775500",
-      "--pt-invalid": "#CC3311",
-      "--pt-mark-bg": "#EEEEBB",
-      "--pt-status-ok-fg": "#228833",
-      "--pt-status-warning-fg": "#662506",
-      "--pt-status-warning-border": "#DDAA33",
-      "--pt-status-critical-fg": "#CC3311",
-      "--pt-status-info-fg": "#4477AA",
-    };
+    // 3. @media print hardening across full & core bundles: color-scheme: light in @layer picotol.base
+    // overrides @layer picotol.tokens dark scheme without duplicating light-dark() hex literals from tokens.css.
+    const tokens = getPicotolTokens();
+    const printVerifiedTokens = [
+      "--pt-bg",
+      "--pt-surface",
+      "--pt-color",
+      "--pt-muted-color",
+      "--pt-muted-border",
+      "--pt-valid",
+      "--pt-warning",
+      "--pt-invalid",
+      "--pt-mark-bg",
+      "--pt-status-ok-fg",
+      "--pt-status-warning-fg",
+      "--pt-status-warning-border",
+      "--pt-status-critical-fg",
+      "--pt-status-info-fg",
+    ];
+    for (const tokenName of printVerifiedTokens) {
+      const lightVal = tokens.getToken(tokenName, "light");
+      assert.match(lightVal, /^#[0-9A-F]{6}$/, `${tokenName} must resolve to 6-digit light hex in tokens.css`);
+    }
 
     for (const [label, ast] of [["dist/picotol.css", fullAst], ["dist/picotol.core.css", coreAst], ["dist/picotol.min.css", minAst]]) {
+      const layerOrder = ast.layerStatements.flat();
+      assert.ok(
+        layerOrder.indexOf("picotol.base") > layerOrder.indexOf("picotol.tokens"),
+        `${label} must declare @layer picotol.base after picotol.tokens so @media print color-scheme: light overrides [data-theme="dark"]`
+      );
+
       const printThemeRule = ast.styleRules.find(
         (r) =>
+          r.layer === "picotol.base" &&
           r.media?.includes("print") &&
           r.selectors.some((sel) => selectorHasHost(sel, "bare")) &&
           r.selectors.some((sel) => selectorHasPseudoClass(sel, "root")) &&
@@ -3932,21 +3976,17 @@ describe("Cards, Layout Grids, and Density Resets", () => {
             )
           )
       );
-      assert.ok(printThemeRule, `${label} AST @media print must target :host, :root, [data-theme="dark"], :host([data-theme="dark"])`);
+      assert.ok(printThemeRule, `${label} AST @layer picotol.base @media print must target :host, :root, [data-theme="dark"], :host([data-theme="dark"])`);
       assert.deepEqual(
         getDeclaration(printThemeRule, "color-scheme")?.value,
         { light: true, dark: false, only: false },
         `${label} @media print must reset color-scheme: light`
       );
-
-      for (const [tokenName, expectedHex] of Object.entries(expectedPrintTokens)) {
-        assert.ok(getCustomProperty(printThemeRule, tokenName), `${label} @media print must declare ${tokenName}`);
-        assert.equal(
-          getCustomPropertyValueText(printThemeRule, tokenName),
-          expectedHex,
-          `${label} @media print must reset ${tokenName} to ${expectedHex}`
-        );
-      }
+      assert.equal(
+        printThemeRule.declarations.filter((d) => d.property === "custom").length,
+        0,
+        `${label} @media print must rely on color-scheme: light and not duplicate light-dark() token hexes from tokens.css`
+      );
 
       const printHideRule = ast.styleRules.find(
         (r) => r.media?.includes("print") && r.selectors.some((sel) => selectorHasClass(sel, "pt-toast"))
@@ -3959,7 +3999,7 @@ describe("Cards, Layout Grids, and Density Resets", () => {
 
     // 4. Negative & boundary assertions: no raw 3-digit #fff/#000 in @media print, and idle dot must not use Highlight/Mark
     const printBlock = baseCss.match(/@media print\s*\{[\s\S]*?\n\s{2}\}/)?.[0] || "";
-    assert.doesNotMatch(printBlock, /#fff\b|#000\b/i, "src/base.css @media print must use 6-digit #FFFFFF/#000000 hex");
+    assert.doesNotMatch(printBlock, /#fff\b|#000\b/i, "src/base.css @media print must not contain 3-digit #fff/#000 hex");
     const fullDotIdle = fullAst.styleRules.find(
       (r) =>
         r.parentSelectors?.some((sel) => selectorHasClass(sel, "pt-dot")) &&

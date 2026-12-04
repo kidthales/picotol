@@ -60,6 +60,7 @@ function walkRules(rules, ctx, out) {
         atRules: ctx.atRules,
         parentSelectors: ctx.parentSelectors,
         ancestorSelectors: ctx.ancestorSelectors,
+        parentEntry: ctx.parentEntry ?? null,
       });
       continue;
     }
@@ -78,6 +79,7 @@ function walkRules(rules, ctx, out) {
         atRules: ctx.atRules,
         parentSelectors: ctx.parentSelectors,
         ancestorSelectors: ctx.ancestorSelectors,
+        parentEntry: ctx.parentEntry ?? null,
       };
       out.styleRules.push(entry);
       if (entry.rules.length > 0) {
@@ -87,6 +89,7 @@ function walkRules(rules, ctx, out) {
             ...ctx,
             parentSelectors: entry.selectors,
             ancestorSelectors: [...ctx.ancestorSelectors, ...entry.selectors],
+            parentEntry: entry,
           },
           out
         );
@@ -122,7 +125,7 @@ export function parseLightningAst(css, filename = "bundle.css") {
   };
   walkRules(
     out.rules,
-    { layer: null, media: null, mediaQueries: [], atRules: [], parentSelectors: null, ancestorSelectors: [] },
+    { layer: null, media: null, mediaQueries: [], atRules: [], parentSelectors: null, ancestorSelectors: [], parentEntry: null },
     out
   );
   return out;
@@ -200,10 +203,7 @@ export function getCustomProperty(rule, name) {
   return rule.declarations.find((d) => d.property === "custom" && d.value?.name === name) ?? null;
 }
 
-export function getCustomPropertyValueText(rule, name) {
-  const decl = getCustomProperty(rule, name);
-  const tokens = decl?.value?.value;
-  if (!Array.isArray(tokens)) return null;
+function serializeCustomPropertyTokens(tokens) {
   return tokens
     .map((t) => {
       if (t.type === "color") {
@@ -213,6 +213,13 @@ export function getCustomPropertyValueText(rule, name) {
           return `#${toHex(t.value.r)}${toHex(t.value.g)}${toHex(t.value.b)}`;
         }
       }
+      if (t.type === "var" && t.value?.name?.ident) {
+        const fb =
+          Array.isArray(t.value.fallback) && t.value.fallback.length > 0
+            ? `, ${serializeCustomPropertyTokens(t.value.fallback)}`
+            : "";
+        return `var(${t.value.name.ident}${fb})`;
+      }
       if (t.type === "token" && t.value?.type === "ident") return t.value.value;
       if (t.type === "token" && t.value?.type === "number") return String(t.value.value);
       if (t.type === "length") return `${t.value.value}${t.value.unit}`;
@@ -221,6 +228,13 @@ export function getCustomPropertyValueText(rule, name) {
     .filter(Boolean)
     .join(" ")
     .trim();
+}
+
+export function getCustomPropertyValueText(rule, name) {
+  const decl = getCustomProperty(rule, name);
+  const tokens = decl?.value?.value;
+  if (!Array.isArray(tokens)) return null;
+  return serializeCustomPropertyTokens(tokens);
 }
 
 export function hasVarReference(decl, varName) {
@@ -283,4 +297,103 @@ export function getTranslateXPct(decl) {
     }
   }
   return null;
+}
+
+function matchesCompoundAst(components, el, parentEntry) {
+  for (const comp of components) {
+    if (comp.type === "type") {
+      if (el.tag !== comp.name) return false;
+      continue;
+    }
+    if (comp.type === "class") {
+      if (!el.classes?.has(comp.name)) return false;
+      continue;
+    }
+    if (comp.type === "attribute") {
+      const expected = comp.operation?.operator === "equal" ? comp.operation.value : undefined;
+      if (comp.operation && comp.operation.operator !== "equal") {
+        throw new Error(`Unsupported attribute operator "${comp.operation.operator}" on "[${comp.name}]"`);
+      }
+      if (comp.name === "role") {
+        if (expected === undefined ? el.role === undefined : el.role !== expected) return false;
+      } else if (comp.name === "data-status") {
+        if (expected === undefined ? el.dataStatus === undefined : el.dataStatus !== expected) return false;
+      } else {
+        throw new Error(`Unsupported attribute selector "[${comp.name}]"`);
+      }
+      continue;
+    }
+    if (comp.type === "pseudo-class") {
+      if (comp.kind === "where" || comp.kind === "is") {
+        if (!comp.selectors?.some((sel) => matchesAstSelector(sel, el, parentEntry))) return false;
+        continue;
+      }
+      if (comp.kind === "not") {
+        if (comp.selectors?.some((sel) => matchesAstSelector(sel, el, parentEntry))) return false;
+        continue;
+      }
+      throw new Error(`Unsupported pseudo-class ":${comp.kind}"`);
+    }
+    if (comp.type === "nesting") {
+      if (!parentEntry?.selectors?.some((ps) => matchesAstSelector(ps, el, parentEntry.parentEntry ?? null))) {
+        return false;
+      }
+      continue;
+    }
+    throw new Error(`Unsupported selector AST component "${comp.type}"`);
+  }
+  return true;
+}
+
+export function matchesAstSelector(selector, el, parentEntry = null) {
+  if (!Array.isArray(selector) || selector.length === 0) {
+    throw new Error("Empty selector in AST cascade evaluator");
+  }
+  const parts = [[]];
+  for (const comp of selector) {
+    if (comp.type === "combinator") {
+      if (comp.value !== "child") {
+        throw new Error(`Unsupported combinator "${comp.value}" in AST selector`);
+      }
+      parts.push([]);
+    } else {
+      parts[parts.length - 1].push(comp);
+    }
+  }
+  if (parts.length === 1) {
+    return matchesCompoundAst(parts[0], el, parentEntry);
+  }
+  if (parts.length !== 2) {
+    throw new Error(`Unsupported multi-level child combinator (${parts.length - 1}) in AST selector`);
+  }
+  return (
+    Boolean(el.parent) &&
+    matchesCompoundAst(parts[0], el.parent, parentEntry) &&
+    matchesCompoundAst(parts[1], el, parentEntry)
+  );
+}
+
+export function matchesSelector(selectorString, el) {
+  const s = String(selectorString).trim();
+  if (!s) throw new Error("Empty selector in AST cascade evaluator");
+  const ast = parseLightningAst(`${s} {}`, "selector-check.css");
+  const rule = ast.styleRules[0];
+  if (!rule || rule.selectors.length === 0) {
+    throw new Error(`Invalid selector in AST cascade evaluator: ${s}`);
+  }
+  return rule.selectors.some((sel) => matchesAstSelector(sel, el, null));
+}
+
+export function resolveCustomPropAst(styleRules, el, propName, { layer = null } = {}) {
+  let ownValue;
+  for (const rule of styleRules) {
+    if (layer !== null && rule.layer !== layer) continue;
+    const val = getCustomPropertyValueText(rule, propName);
+    if (val === null) continue;
+    if (rule.selectors.some((sel) => matchesAstSelector(sel, el, rule.parentEntry ?? null))) {
+      ownValue = val;
+    }
+  }
+  if (ownValue !== undefined) return ownValue;
+  return el.parent ? resolveCustomPropAst(styleRules, el.parent, propName, { layer }) : undefined;
 }

@@ -124,7 +124,7 @@ if ($hash -ne $exp) { throw "SHA256 mismatch" }
 When serving from CDNs, assert SRI digests from `dist/sri.json`:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.min.css" integrity="sha384-AiZGe3VADHnWbIyk6n9YY+YIQsBsHabPLd4QphFfx/VZBQQJnNHU7u5ZxHI7Drqx" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.min.css" integrity="sha384-jUoFxPy5QhbOCz7LcDTwopisV1QLDOXAxZUbvmPGXHeV9ai+0egP6ZzJeDt16UNY" crossorigin="anonymous" />
 ```
 
 ---
@@ -178,7 +178,7 @@ import artifactManifest from "@kidthales/picotol/manifest";
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="stylesheet" href="https://unpkg.com/@kidthales/picotol@1.0.0-rc.1/dist/picotol.min.css" integrity="sha384-AiZGe3VADHnWbIyk6n9YY+YIQsBsHabPLd4QphFfx/VZBQQJnNHU7u5ZxHI7Drqx" crossorigin="anonymous" />
+    <link rel="stylesheet" href="https://unpkg.com/@kidthales/picotol@1.0.0-rc.1/dist/picotol.min.css" integrity="sha384-jUoFxPy5QhbOCz7LcDTwopisV1QLDOXAxZUbvmPGXHeV9ai+0egP6ZzJeDt16UNY" crossorigin="anonymous" />
     <title>Semantic HTML with Accessible Design Tokens</title>
   </head>
   <body class="pt-app">
@@ -392,7 +392,7 @@ Downstream consumers can hook directly into specific sublayers without battling 
 <style>
   @layer picotol, app-theme, app-components, app-utilities;
 </style>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.layer.min.css" integrity="sha384-AiZGe3VADHnWbIyk6n9YY+YIQsBsHabPLd4QphFfx/VZBQQJnNHU7u5ZxHI7Drqx" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.layer.min.css" integrity="sha384-jUoFxPy5QhbOCz7LcDTwopisV1QLDOXAxZUbvmPGXHeV9ai+0egP6ZzJeDt16UNY" crossorigin="anonymous" />
 <link rel="stylesheet" href="/css/theme.css" layer="app-theme" />
 <link rel="stylesheet" href="/css/components.css" layer="app-components" />
 <link rel="stylesheet" href="/css/utilities.css" layer="app-utilities" />
@@ -1077,6 +1077,7 @@ npm run check:budgets
 npm test
 
 # Run opt-in headless Chromium/Edge layout & target-size QA against dist/demo/index.html
+# Note: PICOTOL_BROWSER_PATH, CHROME_PATH, and EDGE_PATH are operator-controlled local overrides (not CI-safe inputs).
 npm run verify:layout
 ```
 

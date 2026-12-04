@@ -12,11 +12,11 @@ Third `v1.0.0` pre-release and feature-frozen release candidate of `@kidthales/p
 ### 1. CSS, RTL, Target-Size, `forced-colors` & Print Hardening (`#296`)
 - **Dropdown & Interactive Target Sizing**: Removed double-padding and duplicate hover backgrounds on `details.pt-dropdown > ul > li > a`, added `width: 100%` on `<button>` items inside dropdowns, enforced `>= 24x24px` interactive target sizing on `.pt-copy-pill`, `.pt-btn-icon.pt-small`, and checkboxes, and removed misleading pointer/press states from static `.pt-chip` elements.
 - **RTL & Breadcrumb Mirroring**: Added `:dir(rtl)` positioning and label alignment for `.pt-meter-mark` pins and labels, and added case-insensitive `[aria-label="breadcrumb" i]` RTL separator mirroring in `src/nav.css`.
-- **`forced-colors` & `@media print` Resilience**: Hardened `.pt-dot`, `.pt-toast`, and `[data-tooltip]::before` under `@media (forced-colors: active)`, replaced 3-digit hex values in `@media print` with 6-digit hex, reset `[data-theme="dark"]` subtrees when printing, and hid `.pt-toast` in print output.
+- **`forced-colors` & `@media print` Resilience**: Hardened `.pt-dot`, `.pt-toast`, and `[data-tooltip]::before` under `@media (forced-colors: active)`, reset `:host` / `:root` / `[data-theme="dark"]` subtrees to `color-scheme: light` in `@media print`, and hid `.pt-toast` in print output.
 
 ### 2. Interactive Showcase & Palette Explorer Accessibility (`#297`)
 - **RTL Meter & Root Font Prose**: Added an RTL `.pt-meter` showcase to `<section id="rtl" dir="rtl">` in `dist/demo/index.html` and aligned root font-size documentation prose.
-- **WCAG 2.2 SC 2.2.1 Toast & ARIA Tablist**: Updated the demo toast auto-dismiss timer to `5000ms` with hover pause/resume (`mouseenter` / `mouseleave`) and `Escape` dismissal, added RTL-aware roving focus (`ArrowLeft` / `ArrowRight`) to the ARIA `tablist`, and gated the demo ticker on `prefers-reduced-motion`.
+- **Demo Toast Timing & ARIA Tablist**: Updated the demo toast auto-dismiss timer to `5000ms` with pointer hover pause/resume (`mouseenter` / `mouseleave`) and `Escape` dismissal (WCAG 2.2 SC 2.2.1 dismissable; non-focusable toast does not pause on keyboard focus), added RTL-aware roving focus (`ArrowLeft` / `ArrowRight`) to the ARIA `tablist`, and gated the demo ticker on `prefers-reduced-motion`.
 - **Complete Palette Explorer**: Added `prgn`, `ylorbr`, and `achromatic` stops to the interactive Palette Explorer alongside all 8 qualitative Paul Tol schemes.
 
 ### 3. AST Rule Assertions, Opt-In Layout QA & `v1.0.0-rc.1` Freeze (`#298`)
@@ -52,13 +52,13 @@ npm install @kidthales/picotol@1.0.0-rc.1
 
 ```html
 <!-- Core bundle -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.core.min.css" integrity="sha384-gYgB1QXcPwCeHeSirUkAO+xpax6wOdhtO0eEtIIj3y6xk9TLU2klF+xVP8y5GBz+" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.core.min.css" integrity="sha384-0BKlutI+mVDWYnIAiGOtkzfmmD3obuPqlYr26qniTCv4bYPjRrzoGToPhSkXxSok" crossorigin="anonymous">
 
 <!-- Full bundle -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.min.css" integrity="sha384-AiZGe3VADHnWbIyk6n9YY+YIQsBsHabPLd4QphFfx/VZBQQJnNHU7u5ZxHI7Drqx" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.min.css" integrity="sha384-jUoFxPy5QhbOCz7LcDTwopisV1QLDOXAxZUbvmPGXHeV9ai+0egP6ZzJeDt16UNY" crossorigin="anonymous">
 
 <!-- Layered bundle -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.layer.min.css" integrity="sha384-AiZGe3VADHnWbIyk6n9YY+YIQsBsHabPLd4QphFfx/VZBQQJnNHU7u5ZxHI7Drqx" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.layer.min.css" integrity="sha384-jUoFxPy5QhbOCz7LcDTwopisV1QLDOXAxZUbvmPGXHeV9ai+0egP6ZzJeDt16UNY" crossorigin="anonymous">
 ```
 
 ### Standalone Offline Bundle & Checksums

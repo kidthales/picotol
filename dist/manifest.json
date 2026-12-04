@@ -3,28 +3,28 @@
   "version": "1.0.0-rc.1",
   "artifacts": {
     "picotol.core.css": {
-      "sha256": "cbbcb04100334bb8d3c73a64b06b5d2b3ca5f74a0c21baeaae63801869de17dc",
-      "size_bytes": 18337
+      "sha256": "d05eb19580b5343f315656a02394f53a23fd98e9d4b8701a544fb062d22c36fd",
+      "size_bytes": 17923
     },
     "picotol.core.min.css": {
-      "sha256": "4715558f4e03587c7c15e48cfef567cae5d04899e7cb2fd6305c33d2a50ba727",
-      "size_bytes": 14133
+      "sha256": "159ee2505e3853f81872f9327e73b427019b852540e824765cdc07ba11799af0",
+      "size_bytes": 13831
     },
     "picotol.css": {
-      "sha256": "b5428feccbcb199f722e1c1eef1f9c3946487f783c4a793ae51ed0b6da762bf7",
-      "size_bytes": 55443
+      "sha256": "fda2b5de89e97dcd9af7324a1a59119982f33909d70d18555abeb42dc79c3ea1",
+      "size_bytes": 55029
     },
     "picotol.layer.css": {
-      "sha256": "b5428feccbcb199f722e1c1eef1f9c3946487f783c4a793ae51ed0b6da762bf7",
-      "size_bytes": 55443
+      "sha256": "fda2b5de89e97dcd9af7324a1a59119982f33909d70d18555abeb42dc79c3ea1",
+      "size_bytes": 55029
     },
     "picotol.layer.min.css": {
-      "sha256": "7d3df7b44d65cbe0e082d29a0e4bfba5b0c3de1eaf9d73a934a3677caef3180b",
-      "size_bytes": 42415
+      "sha256": "3bf6cb8f71379215dd2154f575562852f4cd176f944d1fb33fe87a9df0c4643d",
+      "size_bytes": 42113
     },
     "picotol.min.css": {
-      "sha256": "7d3df7b44d65cbe0e082d29a0e4bfba5b0c3de1eaf9d73a934a3677caef3180b",
-      "size_bytes": 42415
+      "sha256": "3bf6cb8f71379215dd2154f575562852f4cd176f944d1fb33fe87a9df0c4643d",
+      "size_bytes": 42113
     }
   }
 }

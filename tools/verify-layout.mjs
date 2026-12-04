@@ -41,6 +41,7 @@ const BROWSER_CANDIDATES = {
 };
 
 function findBrowserExecutable() {
+  // Operator-controlled local overrides for opt-in dev QA; not CI-safe for untrusted inputs.
   const envOverride =
     process.env.PICOTOL_BROWSER_PATH || process.env.CHROME_PATH || process.env.EDGE_PATH;
   if (envOverride) {
@@ -207,6 +208,7 @@ async function launchHeadlessBrowser(executablePath) {
         settled = true;
         clearTimeout(timer);
         proc.stderr.off('data', onData);
+        proc.stderr.resume();
         proc.off('error', onError);
         proc.off('exit', onExit);
         fn(value);

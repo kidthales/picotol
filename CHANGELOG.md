@@ -14,13 +14,13 @@ Third `v1.0.0` pre-release and feature-frozen release candidate (`@kidthales/pic
 ### Added
 - Structural `lightningcss` AST assertion helpers (`tests/helpers/css-ast.mjs`) replacing vacuous `.includes()` checks across `tests/components.test.mjs`, `tests/a11y.test.mjs`, and `tests/packaging.test.mjs` (#298).
 - Opt-in zero-dependency headless Chromium/Edge layout QA verifier (`tools/verify-layout.mjs` via `npm run verify:layout`, excluded from `npm test`, CI, and published package files) validating `320px` LTR/RTL reflow, `>= 24x24px` target sizes, RTL `.pt-meter-mark` bounds, Shadow DOM `:host(...)` tokens, and zero console/CSP errors (#298).
-- RTL `.pt-meter` showcase, `prgn`/`ylorbr`/`achromatic` Palette Explorer stops, and `5000ms` hover/focus-pausable toast + RTL-aware ARIA `tablist` roving focus in `tools/generate-demo.mjs` and `dist/demo/` (#297).
+- RTL `.pt-meter` showcase, `prgn`/`ylorbr`/`achromatic` Palette Explorer stops, and `5000ms` hover-pausable / `Escape`-dismissable toast + RTL-aware ARIA `tablist` roving focus in `tools/generate-demo.mjs` and `dist/demo/` (#297).
 - [Release Notes v1.0.0-rc.1](docs/RELEASE_NOTES_V1_0_0-rc_1.md) and `npm run verify:layout` documentation in `README.md` (#298).
 
 ### Fixed
 - Eliminated `details.pt-dropdown > ul > li > a` double-padding/hover duplication, added `width: 100%` for dropdown `<button>` items, enforced `>= 24x24px` target sizing on `.pt-copy-pill`, `.pt-btn-icon.pt-small`, and checkboxes, and fixed `320px` `.pt-copy-pill` reflow while removing misleading pointer/press styles on static `.pt-chip` elements (#296, #298).
 - Added `:dir(rtl)` positioning and label alignment for `.pt-meter-mark` and case-insensitive `[aria-label="breadcrumb" i]` RTL separator mirroring (#296).
-- Hardened `.pt-dot`, `.pt-toast`, and `[data-tooltip]::before` under `@media (forced-colors: active)`, normalized `@media print` hex values, reset `[data-theme="dark"]` subtrees in print, and hid `.pt-toast` when printing (#296).
+- Hardened `.pt-dot`, `.pt-toast`, and `[data-tooltip]::before` under `@media (forced-colors: active)`, reset `[data-theme="dark"]` subtrees to `color-scheme: light` in `@media print` (avoiding duplicated token hex overrides), and hid `.pt-toast` when printing (#296).
 
 ## [1.0.0-beta.1] - 2026-12-01
 
