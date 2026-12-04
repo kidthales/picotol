@@ -857,7 +857,18 @@
       inset-inline: auto 0;
     }
 
-    & :where(li, a, button, .pt-menu-item) {
+    & li {
+      margin: 0;
+      padding: 0;
+      display: block;
+
+      &:not(:has(:where(a, button, .pt-menu-item))) {
+        padding: .375rem var(--pt-form-x);
+      }
+    }
+
+    & :where(a, button, .pt-menu-item) {
+      width: 100%;
       padding: .375rem var(--pt-form-x);
       color: var(--pt-color);
       text-align: start;
@@ -1735,8 +1746,6 @@
     white-space: nowrap;
     vertical-align: middle;
     user-select: all;
-    cursor: pointer;
-    transition: background-color var(--pt-transition), border-color var(--pt-transition);
     align-items: center;
     gap: .35rem;
     padding: 2px 6px;
@@ -1747,6 +1756,18 @@
     :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) &, :host([data-density="compact"]) &, :host(.pt-compact) &, :host([data-density="tight"]) &, :host(.pt-tight) & {
       padding-block: 1px;
     }
+
+    & > :where(svg, .pt-dot) {
+      margin: 0;
+    }
+  }
+
+  :where(.pt-copy-pill, :is(button, a, [role="button"]).pt-chip) {
+    cursor: pointer;
+    min-width: max(24px, 1.5rem);
+    min-height: max(24px, 1.5rem);
+    transition: background-color var(--pt-transition), border-color var(--pt-transition);
+    justify-content: center;
 
     &:hover {
       background-color: var(--pt-surface);
@@ -1760,10 +1781,6 @@
 
     &:active {
       transform: translateY(1px);
-    }
-
-    & > :where(svg, .pt-dot) {
-      margin: 0;
     }
   }
 

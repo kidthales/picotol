@@ -3584,6 +3584,53 @@ describe("Cards, Layout Grids, and Density Resets", () => {
   }
 });
 
+  test("Dropdown li/interactive padding & hover isolation and 24px target size on interactive .pt-copy-pill/.pt-chip (Issue #296)", () => {
+    const fullCss = getDistCss();
+    const compParsed = parseCssBlock(extractLayerBlock(fullCss, "components"));
+
+    // 1. Dropdown menu: li has padding 0 unless it has no interactive child; interactive items get width: 100% & text-align: start
+    const dropdownMenuRule = compParsed.rules.find((r) => r.selector.includes("details.pt-dropdown > ul"));
+    assert.ok(dropdownMenuRule, "dist/picotol.css must define details.pt-dropdown > ul rule");
+
+    const liRule = dropdownMenuRule.rules.find((r) => r.selector === "& li");
+    assert.ok(liRule, "Dropdown menu must define & li rule");
+    assert.equal(liRule.declarations.padding, "0", "Dropdown & li must reset padding to 0 to prevent double-padding");
+    assert.equal(liRule.declarations.cursor, undefined, "Dropdown & li must not set cursor: pointer");
+
+    const staticLiRule = liRule.rules.find((r) => r.selector === "&:not(:has(:where(a, button, .pt-menu-item)))");
+    assert.ok(staticLiRule, "Dropdown & li must pad only when it contains no interactive child");
+    assert.match(staticLiRule.declarations.padding, /^0?\.375rem var\(--pt-form-x\)$/);
+
+    const interactiveItemRule = dropdownMenuRule.rules.find((r) => r.selector === "& :where(a, button, .pt-menu-item)");
+    assert.ok(interactiveItemRule, "Dropdown menu must define & :where(a, button, .pt-menu-item)");
+    assert.equal(interactiveItemRule.declarations.width, "100%");
+    assert.equal(interactiveItemRule.declarations["text-align"], "start");
+    assert.match(interactiveItemRule.declarations.padding, /^0?\.375rem var\(--pt-form-x\)$/);
+    assert.equal(interactiveItemRule.declarations.cursor, "pointer");
+
+    // 2. Micro-action .pt-copy-pill and .pt-chip: static .pt-chip stays compact/non-clickable; interactive gets >= 24px target
+    const sharedChipRule = compParsed.rules.find((r) => r.selector === ":where(.pt-copy-pill, .pt-chip)");
+    assert.ok(sharedChipRule, "dist/picotol.css must define :where(.pt-copy-pill, .pt-chip)");
+    assert.equal(sharedChipRule.declarations.cursor, undefined, "Static .pt-chip must not inherit cursor: pointer");
+    assert.equal(sharedChipRule.declarations["min-height"], undefined, "Static .pt-chip must remain compact without min-height");
+    assert.equal(sharedChipRule.declarations["min-width"], undefined, "Static .pt-chip must remain compact without min-width");
+    assert.ok(
+      !sharedChipRule.rules.some((r) => /(:hover|:focus-visible|:active)/.test(r.selector)),
+      "Static .pt-chip must not receive hover/focus-visible/active affordances"
+    );
+
+    const interactiveChipRule = compParsed.rules.find(
+      (r) => r.selector === ':where(.pt-copy-pill, :is(button, a, [role="button"]).pt-chip)'
+    );
+    assert.ok(interactiveChipRule, 'dist/picotol.css must define :where(.pt-copy-pill, :is(button, a, [role="button"]).pt-chip)');
+    assert.equal(interactiveChipRule.declarations["min-height"], "max(24px, 1.5rem)");
+    assert.equal(interactiveChipRule.declarations["min-width"], "max(24px, 1.5rem)");
+    assert.equal(interactiveChipRule.declarations.cursor, "pointer");
+    assert.ok(interactiveChipRule.rules.some((r) => r.selector === "&:hover"), "Interactive pill/chip must define &:hover");
+    assert.ok(interactiveChipRule.rules.some((r) => r.selector === "&:focus-visible"), "Interactive pill/chip must define &:focus-visible");
+    assert.ok(interactiveChipRule.rules.some((r) => r.selector === "&:active"), "Interactive pill/chip must define &:active");
+  });
+
 });
 
 describe("Negative Inputs and Boundary Edge Cases", () => {
