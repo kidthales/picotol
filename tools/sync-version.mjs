@@ -118,8 +118,8 @@ export function updateCitationCffContent(rawCff, version, releaseDate) {
   const validVersion = validateSemVer(version);
   const validDate = validateIsoDate(releaseDate);
 
-  const versionRe = /^version:\s*[^\r\n]+$/m;
-  const dateRe = /^date-released:\s*[^\r\n]+$/m;
+  const versionRe = /^version:[ \t]*\S[^\r\n]*$/m;
+  const dateRe = /^date-released:[ \t]*\S[^\r\n]*$/m;
 
   if (!versionRe.test(rawCff)) {
     throw new Error('CITATION.cff is missing top-level "version:" field');

@@ -28,13 +28,12 @@ import {
   mixSrgb,
   schemeColor,
   extractLayerBlock,
-  parseCssBlock,
-  splitSelectors,
   stripCssComments,
   getPicotolTokens,
 } from "./helpers/tokens.mjs";
 import {
   parseLightningAst,
+  selectorHasComponent,
   selectorHasClass,
   selectorHasType,
   selectorHasAttribute,
@@ -591,21 +590,79 @@ describe("Component Semantics and Non-Text Affordances", () => {
       );
     }
 
-    function collectEffectiveStatusSelectors(rule, parentSelectors = null) {
-      if (rule.selector.startsWith("@")) {
-        return rule.rules.flatMap((child) => collectEffectiveStatusSelectors(child, parentSelectors));
+    function serializeAstSelector(selector, parentSerialized = null) {
+      return selector
+        .map((comp) => {
+          if (comp.type === "type") return comp.name;
+          if (comp.type === "class") return `.${comp.name}`;
+          if (comp.type === "id") return `#${comp.name}`;
+          if (comp.type === "universal") return "*";
+          if (comp.type === "attribute") {
+            if (comp.operation?.operator === "equal") {
+              return `[${comp.name}="${comp.operation.value}"]`;
+            }
+            return `[${comp.name}]`;
+          }
+          if (comp.type === "combinator") {
+            if (comp.value === "child") return " > ";
+            if (comp.value === "descendant") return " ";
+            if (comp.value === "next-sibling") return " + ";
+            if (comp.value === "later-sibling") return " ~ ";
+            throw new Error(`Unsupported combinator "${comp.value}"`);
+          }
+          if (comp.type === "pseudo-class") {
+            if (Array.isArray(comp.selectors)) {
+              const inner = comp.selectors.map((s) => serializeAstSelector(s, parentSerialized)).join(", ");
+              return `:${comp.kind}(${inner})`;
+            }
+            return `:${comp.kind}`;
+          }
+          if (comp.type === "nesting") {
+            if (!parentSerialized) throw new Error("Unexpected '&' without parent selector");
+            return parentSerialized;
+          }
+          throw new Error(`Unsupported selector AST component "${comp.type}"`);
+        })
+        .join("");
+    }
+
+    function collectEffectiveStatusSelectors(ast) {
+      const parentCache = new WeakMap();
+      function getEffectiveSelectors(entry) {
+        if (parentCache.has(entry)) return parentCache.get(entry);
+        const parentEffective = entry.parentEntry ? getEffectiveSelectors(entry.parentEntry) : null;
+        const effective = entry.selectors.flatMap((sel) => {
+          if (parentEffective) {
+            return parentEffective.map((p) => {
+              const hasNesting = selectorHasComponent(sel, (c) => c.type === "nesting");
+              const s = serializeAstSelector(sel, p);
+              return hasNesting ? s : `${p} ${s}`;
+            });
+          }
+          return [serializeAstSelector(sel)];
+        });
+        parentCache.set(entry, effective);
+        return effective;
       }
-      const parts = splitSelectors(rule.selector).map((s) =>
-        s.replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim()
-      );
-      const effective = parentSelectors
-        ? parentSelectors.flatMap((parent) =>
-            parts.map((part) => (part.includes("&") ? part.replaceAll("&", parent) : `${parent} ${part}`))
-          )
-        : parts;
-      const own = effective.filter((sel) => sel.includes("[data-status"));
-      const nested = rule.rules.flatMap((child) => collectEffectiveStatusSelectors(child, effective));
-      return [...own, ...nested];
+
+      function entryOrAncestorHasStatusAttr(entry) {
+        for (let cur = entry; cur; cur = cur.parentEntry) {
+          if (cur.selectors.some((sel) => selectorHasAttribute(sel, "data-status"))) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      const out = [];
+      for (const entry of ast.styleRules) {
+        if (!entryOrAncestorHasStatusAttr(entry)) continue;
+        const effective = getEffectiveSelectors(entry);
+        for (const sel of effective) {
+          if (sel.includes("[data-status")) out.push(sel);
+        }
+      }
+      return out;
     }
 
     for (const [name, css] of [
@@ -615,8 +672,8 @@ describe("Component Semantics and Non-Text Affordances", () => {
     ]) {
       const componentsBlock = extractLayerBlock(css, "components");
       assert.ok(componentsBlock, `${name} must declare @layer picotol.components`);
-      const parsed = parseCssBlock(componentsBlock);
-      const statusSelectors = parsed.rules.flatMap((r) => collectEffectiveStatusSelectors(r, null));
+      const parsed = parseLightningAst(componentsBlock, name);
+      const statusSelectors = collectEffectiveStatusSelectors(parsed);
       assert.equal(
         statusSelectors.length,
         expectedStatusSelectors.size,
@@ -652,6 +709,18 @@ describe("Component Semantics and Non-Text Affordances", () => {
     ]) {
       assert.ok(!stripCssComments(css).includes("[data-status"), `${name} must not contain [data-status] selectors`);
     }
+
+    // 3. Nested rules inheriting [data-status] solely via parentEntry must still be collected (R3-F4)
+    const nestedAst = parseLightningAst(
+      `.pt-callout[data-status="ok"] { & > .title { color: red; } .sub { color: blue; } }`,
+      "nested-status-fixture"
+    );
+    const nestedCollected = collectEffectiveStatusSelectors(nestedAst);
+    assert.deepEqual(nestedCollected, [
+      '.pt-callout[data-status="ok"]',
+      '.pt-callout[data-status="ok"] > .title',
+      '.pt-callout[data-status="ok"] .sub',
+    ]);
   });
 });
 

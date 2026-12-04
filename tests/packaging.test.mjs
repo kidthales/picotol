@@ -971,6 +971,27 @@ describe("Bundle Size, Compression Budgets, and Layered Builds", () => {
     });
     assert.ok(cffDrift.some((e) => e.includes("CITATION.cff version")));
 
+    // 2b-ii. CITATION.cff empty/invalid top-level YAML scalar lines (including trailing spaces)
+    const cffEmptyVersion = withParityFixture((dir) => {
+      fs.writeFileSync(path.join(dir, "CITATION.cff"), "cff-version: 1.2.0\nversion:\ndate-released: 2026-11-15\n");
+    });
+    assert.ok(cffEmptyVersion.some((e) => e.includes('CITATION.cff is missing top-level "version:"')));
+
+    const cffTrailingSpacesVersion = withParityFixture((dir) => {
+      fs.writeFileSync(path.join(dir, "CITATION.cff"), "cff-version: 1.2.0\nversion:   \ndate-released: 2026-11-15\n");
+    });
+    assert.ok(cffTrailingSpacesVersion.some((e) => e.includes('CITATION.cff is missing top-level "version:"')));
+
+    const cffInvalidDate = withParityFixture((dir, { ver }) => {
+      fs.writeFileSync(path.join(dir, "CITATION.cff"), `cff-version: 1.2.0\nversion: ${ver}\ndate-released:\n2026-11-15\n`);
+    });
+    assert.ok(cffInvalidDate.some((e) => e.includes('CITATION.cff is missing or has invalid top-level "date-released:"')));
+
+    const cffBadDateFormat = withParityFixture((dir, { ver }) => {
+      fs.writeFileSync(path.join(dir, "CITATION.cff"), `cff-version: 1.2.0\nversion: ${ver}\ndate-released: 2026/11/15\n`);
+    });
+    assert.ok(cffBadDateFormat.some((e) => e.includes('CITATION.cff is missing or has invalid top-level "date-released:"')));
+
     // 2c. dist/sri.json version drift, disk integrity mismatch, and directory entry guard (no EISDIR)
     const sriDrift = withParityFixture((dir) => {
       const sriPath = path.join(dir, "dist", "sri.json");
@@ -1107,6 +1128,67 @@ describe("Bundle Size, Compression Budgets, and Layered Builds", () => {
     assert.ok(!sumsDrift.some((e) => e.includes(secretHash)), "Out-of-jail file digest must never be computed or leaked");
     if (sumsDrift.some((e) => e.includes("in-jail-link.css"))) {
       assert.ok(sumsDrift.some((e) => e.includes('Asset "in-jail-link.css" in dist/SHA256SUMS.txt must not be a symbolic link')));
+    }
+
+    // 2h. Missing-file diagnostic preservation and dangling out-of-jail symlink/junction check order
+    // for CITATION.cff, dist/SHA256SUMS.txt, and README.md
+    const missingManifests = withParityFixture((dir) => {
+      fs.unlinkSync(path.join(dir, "CITATION.cff"));
+      fs.unlinkSync(path.join(dir, "dist", "SHA256SUMS.txt"));
+      fs.unlinkSync(path.join(dir, "README.md"));
+    });
+    assert.ok(missingManifests.some((e) => e.includes("[version] Required manifest missing: CITATION.cff")));
+    assert.ok(missingManifests.some((e) => e.includes("[checksums] Missing dist/SHA256SUMS.txt")));
+    assert.ok(missingManifests.some((e) => e.includes("[readme:sri] Missing README.md")));
+
+    const danglingExternalDir = path.join(externalSecretDir, "nonexistent-out-of-jail");
+    const danglingJunctionErrors = withParityFixture((dir) => {
+      const distDir = path.join(dir, "dist");
+      fs.rmSync(distDir, { recursive: true, force: true });
+      fs.symlinkSync(danglingExternalDir, distDir, process.platform === "win32" ? "junction" : "dir");
+      t.after(() => {
+        try {
+          if (process.platform === "win32") fs.rmdirSync(distDir);
+          else fs.unlinkSync(distDir);
+        } catch {}
+      });
+    });
+    assert.ok(
+      danglingJunctionErrors.some((e) => e.includes("[checksums] dist/SHA256SUMS.txt escapes allowed directory")),
+      "Dangling out-of-jail directory junction for dist/ must report jail escape before ENOENT"
+    );
+    assert.ok(
+      !danglingJunctionErrors.some((e) => e.includes("[checksums] Missing dist/SHA256SUMS.txt")),
+      "Dangling out-of-jail directory junction for dist/ must not mask escape as missing file"
+    );
+
+    let createdDanglingFileLinks = false;
+    const danglingFileLinkErrors = withParityFixture((dir) => {
+      const targets = [
+        [path.join(dir, "CITATION.cff"), path.join(danglingExternalDir, "CITATION.cff")],
+        [path.join(dir, "dist", "SHA256SUMS.txt"), path.join(danglingExternalDir, "SHA256SUMS.txt")],
+        [path.join(dir, "README.md"), path.join(danglingExternalDir, "README.md")],
+      ];
+      for (const [linkPath, externalTarget] of targets) {
+        fs.unlinkSync(linkPath);
+        try {
+          fs.symlinkSync(externalTarget, linkPath, "file");
+          createdDanglingFileLinks = true;
+        } catch (err) {
+          if (err.code !== "EPERM" && err.code !== "ENOSYS") throw err;
+          t.diagnostic(`Skipped dangling file symlink sub-assertion (${err.code}); dangling directory junction test still ran.`);
+          createdDanglingFileLinks = false;
+          break;
+        }
+      }
+    });
+    if (createdDanglingFileLinks) {
+      assert.ok(danglingFileLinkErrors.some((e) => e.includes("[version] CITATION.cff escapes allowed directory")));
+      assert.ok(!danglingFileLinkErrors.some((e) => e.includes("[version] Required manifest missing: CITATION.cff")));
+      assert.ok(danglingFileLinkErrors.some((e) => e.includes("[checksums] dist/SHA256SUMS.txt escapes allowed directory")));
+      assert.ok(!danglingFileLinkErrors.some((e) => e.includes("[checksums] Missing dist/SHA256SUMS.txt")));
+      assert.ok(danglingFileLinkErrors.some((e) => e.includes("[readme:sri] README.md escapes allowed directory")));
+      assert.ok(!danglingFileLinkErrors.some((e) => e.includes("[readme:sri] Missing README.md")));
     }
   });
 });
@@ -2015,8 +2097,8 @@ jobs:
     const notifyStep = (releaseDoc.jobs?.notify?.steps || []).find((s) => typeof s?.run === "string");
     assert.equal(
       String(notifyStep?.env?.SHA || "").replace(/\s+/g, ""),
-      "${{needs.tag-guard.outputs.sha||github.sha}}",
-      "release.yml notify must use verified tag-guard sha with github.sha fallback"
+      "${{needs.tag-guard.outputs.sha||'unverified'}}",
+      "release.yml notify must use verified tag-guard sha with 'unverified' fallback"
     );
 
     // 4. Live release.yml pre-release (--tag next) vs stable (--tag latest) routing
@@ -2297,7 +2379,7 @@ jobs:
           .replace("    outputs:\n      sha: ${{ steps.verify-tag.outputs.sha }}\n", "")
           .replace('TAG_COMMIT=$(git rev-parse --verify --quiet "refs/tags/${TAG}^{commit}" || true)', 'TAG_COMMIT="skip"')
           .replace('echo "sha=${HEAD_COMMIT}" >> "$GITHUB_OUTPUT"', 'echo "skipped"')
-          .replace("SHA: ${{ needs.tag-guard.outputs.sha || github.sha }}", "SHA: ${{ github.sha }}"),
+          .replace("SHA: ${{ needs.tag-guard.outputs.sha || 'unverified' }}", "SHA: ${{ github.sha }}"),
       },
       (tempRoot) => {
         const errs = auditWorkflows(tempRoot);
@@ -2372,6 +2454,299 @@ jobs:
           );
         }
       }
+    );
+
+    // 6m. F-14: Backslash line-continuation normalization in checkNpmCiIgnoreScripts & run: scanners
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: |\n          npm \\\n            ci"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+          assert.ok(
+            errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+            `Must reject ${privJob} multi-line 'npm \\\\n ci' without --ignore-scripts`
+          );
+        }
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: |\n          # harmless comment \\\n          npm ci"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+          assert.ok(
+            errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+            `Must reject ${privJob} npm ci following a comment line ending with backslash`
+          );
+        }
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replace(
+          "run: npm run build",
+          "run: |\n          npm \\\n            test"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        assert.ok(
+          errs.some((e) => e.includes("release.yml invokes forbidden verification command in 'run:'")),
+          "Must reject multi-line 'npm \\\\n test' in run: scanner"
+        );
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: |\n          npm ci \\\n            --ignore-scripts"
+        ),
+      },
+      (tempRoot) => {
+        assert.deepEqual(
+          auditWorkflows(tempRoot),
+          [],
+          "Must allow multi-line 'npm ci \\\\n --ignore-scripts'"
+        );
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: |\n          echo --ignore-scripts \\\\\n          npm ci"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+          assert.ok(
+            errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+            `Must reject ${privJob} npm ci preceded by an even-backslash line (literal \\\\, not continuation)`
+          );
+        }
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: |\n          np\\\n          m ci"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+          assert.ok(
+            errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+            `Must reject ${privJob} POSIX \\<newline> spliced 'np\\\\nm ci' without --ignore-scripts`
+          );
+        }
+      }
+    );
+
+    for (const flagFirstCi of ["npm --silent ci", "npm --prefix /tmp ci"]) {
+      withTempWorkflows(
+        {
+          "release.yml": baseReleaseYml.replaceAll(
+            "run: npm ci --ignore-scripts",
+            `run: ${flagFirstCi}`
+          ),
+        },
+        (tempRoot) => {
+          const errs = auditWorkflows(tempRoot);
+          for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+            assert.ok(
+              errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+              `Must reject ${privJob} flag-first '${flagFirstCi}' without --ignore-scripts`
+            );
+          }
+        }
+      );
+    }
+
+    for (const bypassCi of [
+      "|\n          echo ok # comment \\\n          npm ci",
+      "|\n          echo ok \\\n          # comment \\\n          npm ci",
+      "npm --progress ci",
+      "npm --color ci",
+      "npm --color always ci",
+      "npm --timing ci",
+      "npm --unicode ci",
+      "npm --fund ci",
+      "npm --engine-strict ci",
+      "npm ci --ignore-scripts --no-ignore-scripts",
+      "npm ci --ignore-scripts --ignore-scripts=false",
+      "npm ci -- --ignore-scripts",
+      "npm ci --prefix --ignore-scripts",
+      "npm clean-install",
+      "npm ic",
+      "npm cit",
+      "npm install-ci-test",
+      "|\n          { npm ci; }",
+      "npm ci --ignore-scripts false",
+      "npm --ignore-scripts false ci",
+      "npm --progress false ci",
+      "npm --audit false ci",
+      "npm --no-ignore-scripts false ci",
+      "env npm ci",
+      "env -u NODE_OPTIONS npm ci",
+      "command -p npm ci",
+      "|\n          >/dev/null npm ci",
+      "|\n          > /dev/null npm ci",
+      "2>/dev/null npm ci",
+      "exec -a mynpm npm ci",
+      "2>&1 npm ci",
+      "|\n          >&2 npm ci",
+      "2>& 1 npm ci",
+      "0<&3 npm ci",
+      "|\n          &>/dev/null npm ci",
+      "|\n          &> /dev/null npm ci",
+      "2\\>& npm ci",
+      "|\n          '>'& npm ci",
+    ]) {
+      withTempWorkflows(
+        {
+          "release.yml": baseReleaseYml.replaceAll(
+            "run: npm ci --ignore-scripts",
+            `run: ${bypassCi}`
+          ),
+        },
+        (tempRoot) => {
+          const errs = auditWorkflows(tempRoot);
+          for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+            assert.ok(
+              errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+              `Must reject ${privJob} bypass '${bypassCi}' without effective --ignore-scripts`
+            );
+          }
+        }
+      );
+    }
+
+    for (const validCi of [
+      "npm --prefix /tmp ci --ignore-scripts",
+      "npm --color ci --ignore-scripts",
+      "npm --color always ci --ignore-scripts",
+      "npm --no-ignore-scripts ci --ignore-scripts",
+      "npm --prefix ${TMPDIR} ci --ignore-scripts",
+      "|\n          { npm ci --ignore-scripts; }",
+      '|\n          echo "ok # not comment" \\\n          && npm ci --ignore-scripts',
+      "|\n          echo 'ok \\\n          ' # comment \\\n          npm ci --ignore-scripts",
+      "npm --ignore-scripts true ci",
+      "npm ci --ignore-scripts true",
+      "npm --progress false ci --ignore-scripts",
+      "env npm ci --ignore-scripts",
+      "|\n          >/dev/null npm ci --ignore-scripts",
+      "command -v npm && npm ci --ignore-scripts",
+      "2>&1 npm ci --ignore-scripts",
+      "npm ci 2>&1 --ignore-scripts",
+      "|\n          &>/dev/null npm ci --ignore-scripts",
+    ]) {
+      withTempWorkflows(
+        {
+          "release.yml": baseReleaseYml.replaceAll(
+            "run: npm ci --ignore-scripts",
+            `run: ${validCi}`
+          ),
+        },
+        (tempRoot) => {
+          assert.deepEqual(
+            auditWorkflows(tempRoot),
+            [],
+            `Must allow '${validCi}'`
+          );
+        }
+      );
+    }
+
+    // 6n. F-16: notify SHA fallback must use 'unverified' (not github.sha) and preserve full "unverified" in jq embed
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replace(
+          "SHA: ${{ needs.tag-guard.outputs.sha || 'unverified' }}",
+          "SHA: ${{ needs.tag-guard.outputs.sha || github.sha }}"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        assert.ok(
+          errs.some((e) => e.includes("release.yml notify job must pass")),
+          "Must reject notify falling back to github.sha instead of 'unverified'"
+        );
+      }
+    );
+
+    // 6o. R3-F2/R3-F3: Flag-first, wrapper-prefixed, and redirected forbidden npm/node verification commands
+    for (const forbiddenCmd of [
+      "npm --silent test",
+      "npm --silent t",
+      "npm --silent tst",
+      "npm --silent pack",
+      "npm --silent run lint",
+      "npm --silent run test",
+      "npm --silent run check:budgets",
+      "npm run --silent lint",
+      "npm run --if-present lint",
+      "npm run-script lint",
+      "node --watch --test",
+      "env npm --silent test",
+      "|\n          >/dev/null npm --silent run lint",
+      "2>&1 npm --silent run lint",
+      "npm --some-unknown-flag rum lint",
+      "npm --some-unknown-flag urn lint",
+    ]) {
+      withTempWorkflows(
+        {
+          "release.yml": baseReleaseYml.replace("run: npm run build", `run: ${forbiddenCmd}`),
+        },
+        (tempRoot) => {
+          const errs = auditWorkflows(tempRoot);
+          assert.ok(
+            errs.some((e) => e.includes("release.yml invokes forbidden verification command in 'run:'")),
+            `Must reject '${forbiddenCmd}' in run: scanner`
+          );
+        }
+      );
+    }
+
+    for (const customRunCmd of [
+      "npm --silent run custom-script",
+      "npm --some-unknown-flag rum custom-script",
+      "npm --some-unknown-flag urn custom-script",
+    ]) {
+      withTempWorkflows(
+        {
+          "release.yml": baseReleaseYml.replace("run: npm run build", `run: ${customRunCmd}`),
+        },
+        (tempRoot) => {
+          const errs = auditWorkflows(tempRoot);
+          assert.ok(
+            errs.some((e) => e.includes("release.yml invokes unapproved 'npm run custom-script'")),
+            `Must reject '${customRunCmd}'`
+          );
+        }
+      );
+    }
+    assert.ok(
+      baseReleaseYml.includes('if $sha == "unverified" then $sha else ($sha | .[0:7]) end'),
+      'release.yml notify jq embed must preserve full "unverified" without .[0:7] truncation'
     );
   });
 
@@ -2543,7 +2918,7 @@ ${publishNpmBlock}  publish-gpr:
           ASSETS_STATUS: \${{ needs.attach-assets.result || 'skipped' }}
           RELEASE_TAG: \${{ github.event.release.tag_name || inputs.tag }}
           REF_NAME: \${{ github.ref_name }}
-          SHA: \${{ needs.tag-guard.outputs.sha || github.sha }}
+          SHA: \${{ needs.tag-guard.outputs.sha || 'unverified' }}
         run: |
           TAG_NAME="\${RELEASE_TAG:-\$REF_NAME}"
           jq -n --arg tag "$TAG_NAME" '{tag: $tag}'
@@ -2706,6 +3081,149 @@ ${publishNpmBlock}  publish-gpr:
         expected: "must not run ad-hoc 'npm install'",
       },
       {
+        name: "inline run script flag-first npm -g install outside lockfile",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm -g install npm@11.21.2\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "inline run script flag-first npm --global i outside lockfile",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --global i npm@11.21.2\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "inline run script multi-flag npm --location=global --silent add outside lockfile",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --location=global --silent add some-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "inline run script multi-line backslash npm -g \\\\n install outside lockfile",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm -g \\\n            install evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "inline run script flag-value pair npm --prefix /tmp install outside lockfile",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --prefix /tmp install evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "npm --silent exec lifecycle execution in publish-npm",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --silent exec some-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run 'npm --silent exec some-pkg'",
+      },
+      {
+        name: "npm --prefix /tmp rebuild lifecycle execution in publish-npm",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --prefix /tmp rebuild\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run 'npm --prefix /tmp rebuild'",
+      },
+      {
+        name: "inline comment trailing backslash before npm install in publish-npm (R2-F1)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          echo ok # comment \\\n          npm install evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "npm --fund install evil-pkg boolean flag bypass in publish-npm (R2-F2)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --fund install evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "npm --timing exec evil-pkg boolean flag bypass in publish-npm (R2-F2)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --timing exec evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run 'npm --timing exec evil-pkg'",
+      },
+      {
+        name: "npm rb alias for rebuild in publish-npm (R2-F3)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm rb\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run 'npm rb'",
+      },
+      {
+        name: "brace group { npm install evil-pkg; } in publish-npm (R2-F4)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          { npm install evil-pkg; }\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "npm --fund false install evil-pkg space-separated boolean bypass in publish-npm (R3-F1)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --fund false install evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "npm --timing true exec evil-pkg space-separated boolean bypass in publish-npm (R3-F1)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --timing true exec evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run 'npm --timing true exec evil-pkg'",
+      },
+      {
+        name: "env npm install evil-pkg wrapper bypass in publish-npm (R3-F3)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          env npm install evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: ">/dev/null npm exec evil-pkg redirection bypass in publish-npm (R3-F3)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          >/dev/null npm exec evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run '>/dev/null npm exec evil-pkg'",
+      },
+      {
+        name: "2>&1 npm exec evil-pkg fd-duplication redirection bypass in publish-npm (R4-N1)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          2>&1 npm exec evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run '2>&1 npm exec evil-pkg'",
+      },
+      {
+        name: "non-secrets scoped registry npm_config_//registry.npmjs.org/:_authToken in step.env value",
+        opts: {
+          stepEnv: "        env:\n          CUSTOM_VAR: ${{ vars['npm_config_//registry.npmjs.org/:_authToken'] }}\n",
+        },
+        expected: "must not reference forbidden token 'NPM_CONFIG_*_AUTHTOKEN' in value",
+      },
+      {
         name: "npm ci without --ignore-scripts in publish-npm (F-02)",
         opts: {
           npmCiRun: "npm ci",
@@ -2755,6 +3273,27 @@ ${publishNpmBlock}  publish-gpr:
           jobEnv: "    env:\n      PUBLISH_KEY: ${{ secrets.PUBLISH_KEY }}\n",
         },
         expected: "must not reference secret 'secrets.PUBLISH_KEY'",
+      },
+      {
+        name: "non-secrets vars.NPM_TOKEN via step.env value",
+        opts: {
+          stepEnv: "        env:\n          CUSTOM_VAR: ${{ vars.NPM_TOKEN }}\n",
+        },
+        expected: "must not reference forbidden token 'NPM_TOKEN' in value",
+      },
+      {
+        name: "non-secrets vars.NODE_AUTH_TOKEN via job.env value",
+        opts: {
+          jobEnv: "    env:\n      CUSTOM_VAR: ${{ vars.NODE_AUTH_TOKEN }}\n",
+        },
+        expected: "must not reference forbidden token 'NODE_AUTH_TOKEN' in value",
+      },
+      {
+        name: "non-secrets vars.NPM_CONFIG_REGISTRY_AUTHTOKEN via workflow.env value",
+        opts: {
+          workflowEnv: "env:\n  CUSTOM_VAR: ${{ vars.NPM_CONFIG_REGISTRY_AUTHTOKEN }}\n",
+        },
+        expected: "must not reference forbidden token 'NPM_CONFIG_*_AUTHTOKEN' in value",
       },
     ];
 
@@ -2883,6 +3422,24 @@ ${publishNpmBlock}  publish-gpr:
     assert.ok(
       driftedSelfRepoErrs.some((e) => e.includes("rules.self-repository.ignore must equal")),
       "Non-bare workflow path in rules.self-repository.ignore must fail auditZizmorConfig"
+    );
+
+    const disabledTrustedErrs = auditZizmorConfig(
+      "rules:\n  use-trusted-publishing:\n    disable: true\n    ignore:\n      - release.yml:179\n  self-repository:\n    ignore:\n      - pages.yml\n      - release.yml\n",
+      liveRelease
+    );
+    assert.ok(
+      disabledTrustedErrs.some((e) => e.includes("rules.use-trusted-publishing.disable must not be true")),
+      "rules.use-trusted-publishing.disable: true alongside narrow pin must fail auditZizmorConfig"
+    );
+
+    const disabledSelfRepoErrs = auditZizmorConfig(
+      "rules:\n  use-trusted-publishing:\n    ignore:\n      - release.yml:179\n  self-repository:\n    disable: true\n    ignore:\n      - pages.yml\n      - release.yml\n",
+      liveRelease
+    );
+    assert.ok(
+      disabledSelfRepoErrs.some((e) => e.includes("rules.self-repository.disable must not be true")),
+      "rules.self-repository.disable: true alongside narrow pin must fail auditZizmorConfig"
     );
 
     // Negative line-drift regression checks via auditZizmorConfig and full Gate 0 auditWorkflows()

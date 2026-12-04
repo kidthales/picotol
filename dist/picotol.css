@@ -1325,6 +1325,14 @@
     overflow: visible;
   }
 
+  :where(.pt-meter:has(:is(.pt-gauge-label, .pt-meter-label, [data-label]):not(.pt-bottom, [data-placement="bottom"], :is(.pt-bottom, [data-placement="bottom"]) *))) {
+    margin-block-start: 2.25rem;
+  }
+
+  :where(.pt-meter:has(.pt-bottom, [data-placement="bottom"])) {
+    margin-block-end: 1.5rem;
+  }
+
   :where(.pt-meter-range) {
     --pt-range-start: 0%;
     --pt-range-end: 100%;

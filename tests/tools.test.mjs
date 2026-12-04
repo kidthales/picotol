@@ -1154,7 +1154,7 @@ jobs:
           ASSETS_STATUS: \${{ needs.attach-assets.result == 'skipped' && 'skipped' || 'ok' }}
           RELEASE_TAG: \${{ github.event.release.tag_name || inputs.tag }}
           REF_NAME: \${{ github.ref_name }}
-          SHA: \${{ needs.tag-guard.outputs.sha || github.sha }}
+          SHA: \${{ needs.tag-guard.outputs.sha || 'unverified' }}
         run: |
           TAG_NAME="\${RELEASE_TAG:-\$REF_NAME}"
           jq -n --arg tag "$TAG_NAME" '{tag: $tag}'
@@ -2935,6 +2935,22 @@ describe('Deterministic Version Sync CLI (Issue #290)', () => {
     assert.ok(cff.includes('version: 1.0.0-alpha.1'));
     assert.ok(cff.includes('date-released: 2026-11-15'));
     assert.throws(() => updateCitationCffContent('cff-version: 1.2.0\n', '1.0.0', '2026-11-15'), /missing top-level "version:"/);
+    assert.throws(
+      () => updateCitationCffContent('cff-version: 1.2.0\nversion:\ndate-released: 2026-11-06\n', '1.0.0', '2026-11-15'),
+      /missing top-level "version:"/
+    );
+    assert.throws(
+      () => updateCitationCffContent('cff-version: 1.2.0\nversion:   \ndate-released: 2026-11-06\n', '1.0.0', '2026-11-15'),
+      /missing top-level "version:"/
+    );
+    assert.throws(
+      () => updateCitationCffContent('cff-version: 1.2.0\nversion: 0.7.0\ndate-released:\nlicense: MIT\n', '1.0.0', '2026-11-15'),
+      /missing top-level "date-released:"/
+    );
+    assert.throws(
+      () => updateCitationCffContent('cff-version: 1.2.0\nversion: 0.7.0\ndate-released:   \nlicense: MIT\n', '1.0.0', '2026-11-15'),
+      /missing top-level "date-released:"/
+    );
 
     const sampleReadme = [
       'curl -fsSLO https://github.com/kidthales/picotol/releases/download/v0.7.0/picotol.layer.min.css',
@@ -3252,6 +3268,18 @@ describe('Test Suite Integrity and Anti-Tautology Guard', () => {
         matches,
         [],
         `${path.basename(file)} must not use vacuous includes-OR-includes disjunction assertions: ${matches.join(' | ')}`
+      );
+    }
+  });
+
+  test('Regression Guard: components.test.mjs and a11y.test.mjs do not import or call parseCssBlock (Issue #320)', () => {
+    for (const relPath of ['tests/components.test.mjs', 'tests/a11y.test.mjs']) {
+      const source = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+      const strippedComments = source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, '');
+      assert.doesNotMatch(
+        strippedComments,
+        /\bparseCssBlock\b/,
+        `${relPath} must not import or call legacy parseCssBlock; use parseLightningAst instead`
       );
     }
   });

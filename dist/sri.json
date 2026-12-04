@@ -8,14 +8,14 @@
       "integrity": "sha384-0BKlutI+mVDWYnIAiGOtkzfmmD3obuPqlYr26qniTCv4bYPjRrzoGToPhSkXxSok"
     },
     "dist/picotol.min.css": {
-      "bytes": 42113,
-      "gzipBytes": 8921,
-      "integrity": "sha384-jUoFxPy5QhbOCz7LcDTwopisV1QLDOXAxZUbvmPGXHeV9ai+0egP6ZzJeDt16UNY"
+      "bytes": 42377,
+      "gzipBytes": 8962,
+      "integrity": "sha384-xLUw9J/6+aYK418jRMLDZWaCfI9yiCTxzvAya8JTffznCgYufs4/aedsSmTGwdeF"
     },
     "dist/picotol.layer.min.css": {
-      "bytes": 42113,
-      "gzipBytes": 8921,
-      "integrity": "sha384-jUoFxPy5QhbOCz7LcDTwopisV1QLDOXAxZUbvmPGXHeV9ai+0egP6ZzJeDt16UNY"
+      "bytes": 42377,
+      "gzipBytes": 8962,
+      "integrity": "sha384-xLUw9J/6+aYK418jRMLDZWaCfI9yiCTxzvAya8JTffznCgYufs4/aedsSmTGwdeF"
     }
   }
 }

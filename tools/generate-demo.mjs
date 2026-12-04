@@ -919,14 +919,14 @@ ${rowsHtml}
                 <div class="pt-meter-mark" data-placement="top" style="--pt-marker-pos: 80%;"><span class="pt-meter-label">80% SLA</span></div>
               </div>
             </div>
-            <div class="pt-meter" style="margin-top: 1.5rem;">
+            <div class="pt-meter">
               <div class="pt-progress pt-progress-critical" role="progressbar" aria-valuenow="92" aria-valuemin="0" aria-valuemax="100" style="--pt-progress-value: 92%;">
                 <div class="pt-progress-fill pt-meter-fill"></div>
                 <div class="pt-gauge-marker pt-progress-warning" style="--pt-marker-pos: 70%;"><span class="pt-gauge-label">70% Warn</span></div>
                 <div class="pt-meter-mark pt-critical" data-placement="bottom" style="--pt-marker-pos: 90%;"><span class="pt-meter-label" data-label>90% Crit</span></div>
               </div>
             </div>
-            <div class="pt-meter" style="margin-top: 2.75rem;">
+            <div class="pt-meter">
               <div class="pt-progress" role="progressbar" aria-valuenow="65" aria-valuemin="0" aria-valuemax="100" style="--pt-progress-value: 65%;">
                 <div class="pt-progress-fill pt-meter-fill"></div>
                 <div class="pt-meter-mark pt-meter-mark--start" data-placement="top" data-align="start" style="--pt-marker-pos: 0%;"><span class="pt-meter-label">0% Min</span></div>
@@ -1218,7 +1218,7 @@ ${rowsHtml}
                 <div class="pt-progress-fill pt-meter-fill"></div>
               </div>
               <div class="pt-meter-mark pt-meter-mark--start" data-placement="top" data-align="start" style="--pt-marker-pos: 0%;"><span class="pt-meter-label">0% Start</span></div>
-              <div class="pt-meter-mark" data-placement="top" data-align="center" style="--pt-marker-pos: 80%;"><span class="pt-meter-label">80% Center</span></div>
+              <div class="pt-meter-mark" data-placement="bottom" data-align="center" style="--pt-marker-pos: 80%;"><span class="pt-meter-label">80% Center</span></div>
               <div class="pt-meter-mark pt-meter-mark--end" data-placement="top" data-align="end" style="--pt-marker-pos: 100%;"><span class="pt-meter-label">100% End</span></div>
             </div>
           </main>

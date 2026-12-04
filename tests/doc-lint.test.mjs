@@ -394,6 +394,22 @@ test('doc-lint: TEMPORARY_ALLOWLIST must remain empty following Issue #200 and h
   }
 });
 
+function parseReleaseNoteVersion(file) {
+  const match = file.match(/^RELEASE_NOTES_V(.+)\.md$/);
+  return match ? match[1].replaceAll('_', '.') : null;
+}
+
+function validateReleaseNoteCdn(file, content, currentVersion, sri) {
+  const entryVersion = parseReleaseNoteVersion(file);
+  const isHistoricalRelease = entryVersion !== currentVersion;
+  return validateDocCdn(
+    content,
+    isHistoricalRelease ? null : sri,
+    `docs/${file}`,
+    !isHistoricalRelease
+  );
+}
+
 test('doc-lint: validate CDN examples in README.md and current release notes are version-pinned with integrity from dist/sri.json (Issue #225)', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const currentVersion = pkg.version;
@@ -406,20 +422,14 @@ test('doc-lint: validate CDN examples in README.md and current release notes are
   const readmeCdnErrors = validateDocCdn(readmeContent, sri, 'README.md', true);
   assert.deepEqual(readmeCdnErrors, [], `README.md CDN validation errors: ${readmeCdnErrors.join(', ')}`);
 
-  // 2. Validate current release notes CDN examples
+  // 2. Validate current release notes CDN examples (unconditionally verify SRI when entryVersion === currentVersion)
   const currentReleaseNoteFile = `RELEASE_NOTES_V${currentVersion.replaceAll('.', '_')}.md`;
   const currentReleaseNotePath = path.join(ROOT, 'docs', currentReleaseNoteFile);
   const currentNoteContent = fs.readFileSync(currentReleaseNotePath, 'utf8');
-  const isHistoricalRelease = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8').includes(`## [${currentVersion}]`);
-  const currentNoteErrors = validateDocCdn(
-    currentNoteContent,
-    isHistoricalRelease ? null : sri,
-    `docs/${currentReleaseNoteFile}`,
-    !isHistoricalRelease
-  );
+  const currentNoteErrors = validateReleaseNoteCdn(currentReleaseNoteFile, currentNoteContent, currentVersion, sri);
   assert.deepEqual(currentNoteErrors, [], `Current release notes CDN validation errors: ${currentNoteErrors.join(', ')}`);
 
-  // 3. Validate all other release notes CDN URLs are version-pinned (zero unpinned CDN URLs across all docs)
+  // 3. Validate all release notes CDN URLs are version-pinned (and enforce SRI on active release notes)
   const releaseNoteFiles = fs
     .readdirSync(path.join(ROOT, 'docs'))
     .filter((f) => /^RELEASE_NOTES_.*\.md$/.test(f))
@@ -428,7 +438,7 @@ test('doc-lint: validate CDN examples in README.md and current release notes are
   for (const file of releaseNoteFiles) {
     const relPath = `docs/${file}`;
     const noteContent = fs.readFileSync(path.join(ROOT, 'docs', file), 'utf8');
-    const noteErrors = validateDocCdn(noteContent, null, relPath, false);
+    const noteErrors = validateReleaseNoteCdn(file, noteContent, currentVersion, sri);
     assert.deepEqual(noteErrors, [], `${relPath} CDN URL errors: ${noteErrors.join(', ')}`);
   }
 });
@@ -499,6 +509,24 @@ test('doc-lint: negative tests: unpinned CDN URLs, missing integrity, and mismat
     extractedUrls,
     ['https://unpkg.com/@kidthales/picotol@0.5.0/dist/picotol.min.css'],
     'Must parse URL cleanly without trailing backtick'
+  );
+
+  // 9. Active release notes (entryVersion === currentVersion) unconditionally validate SRI integrity against dist/sri.json
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const currentVersion = pkg.version;
+  const currentReleaseNoteFile = `RELEASE_NOTES_V${currentVersion.replaceAll('.', '_')}.md`;
+  const currentNoteContent = fs.readFileSync(path.join(ROOT, 'docs', currentReleaseNoteFile), 'utf8');
+  const expectedMinCssIntegrity = sri.files['dist/picotol.min.css'].integrity;
+  const tamperedNoteContent = currentNoteContent.replace(expectedMinCssIntegrity, 'sha384-TAMPERED_DIGEST');
+  assert.notEqual(
+    tamperedNoteContent,
+    currentNoteContent,
+    `Expected docs/${currentReleaseNoteFile} to contain dist/picotol.min.css integrity digest`
+  );
+  const tamperedNoteErrors = validateReleaseNoteCdn(currentReleaseNoteFile, tamperedNoteContent, currentVersion, sri);
+  assert.ok(
+    tamperedNoteErrors.some((e) => e.includes('integrity mismatch for "dist/picotol.min.css"')),
+    `Expected tampered active release notes digest to fail closed, got: ${tamperedNoteErrors.join('; ')}`
   );
 });
 
@@ -657,13 +685,27 @@ test('doc-lint: reject nested or corrupted code fence openers within markdown co
 });
 
 test('doc-lint: guard against stale SRON URLs and broken README badge targets (Issue #292)', () => {
-  // 1. Zero stale personal.sron.nl URLs across active attribution manifests and docs
+  // 1. Zero stale personal.sron.nl URLs across active attribution manifests, root governance docs, and docs/**
   const docFiles = fs
-    .readdirSync(path.join(ROOT, 'docs'))
-    .filter((f) => f.endsWith('.md'))
-    .sort()
-    .map((f) => `docs/${f}`);
-  const activeFiles = ['NOTICE', 'CITATION.cff', 'README.md', 'CHANGELOG.md', 'package.json', ...docFiles];
+    .readdirSync(path.join(ROOT, 'docs'), { recursive: true })
+    .filter((f) => f.endsWith('.md') && fs.statSync(path.join(ROOT, 'docs', f)).isFile())
+    .map((f) => `docs/${f.replace(/\\/g, '/')}`)
+    .sort();
+  assert.ok(
+    docFiles.some((f) => f.startsWith('docs/adr/')),
+    'Recursive docs/ scan must include nested docs/adr/*.md files'
+  );
+  const activeFiles = [
+    'NOTICE',
+    'CITATION.cff',
+    'README.md',
+    'CHANGELOG.md',
+    'CONTRIBUTING.md',
+    'SECURITY.md',
+    'CODE_OF_CONDUCT.md',
+    'package.json',
+    ...docFiles,
+  ];
 
   const staleErrors = [];
   for (const relPath of activeFiles) {
@@ -701,14 +743,21 @@ test('doc-lint: guard against stale SRON URLs and broken README badge targets (I
     'All local README.md badge targets must resolve to existing files'
   );
 
-  // 5. Negative tests: broken or escaping badge targets fail closed
+  // 5. Negative tests: broken, escaping, or bare query-only badge targets fail closed
   const brokenBadgeMd = [
     '[![WCAG 2.2 AA / AAA](https://img.shields.io/badge/WCAG%202.2-AA%20%2F%20AAA-88CCEE.svg)](tests/picotol.test.mjs)',
     '[![Escape](https://img.shields.io/badge/escape-test-4477AA.svg)](../outside.txt)',
+    '[![QueryOnly](https://img.shields.io/badge/query-test-4477AA.svg)](?foo=1)',
   ].join('\n');
   const brokenBadgeErrors = validateDocBadgeTargets(brokenBadgeMd, ROOT, 'README.md');
-  assert.equal(brokenBadgeErrors.length, 2, 'Broken and escaping badge targets must both be flagged');
+  assert.equal(brokenBadgeErrors.length, 3, 'Broken, escaping, and bare query-only badge targets must all be flagged');
   assert.ok(brokenBadgeErrors[0].includes('tests/picotol.test.mjs'));
   assert.ok(brokenBadgeErrors[1].includes('escapes repository root'));
+  assert.ok(brokenBadgeErrors[2].includes('?foo=1'));
+  assert.deepEqual(
+    validateDocBadgeTargets('[![Anchor](https://img.shields.io/badge/anchor-ok-4477AA.svg)](#section)', ROOT, 'README.md'),
+    [],
+    'Same-document #anchor badge targets must remain allowed'
+  );
 });
 

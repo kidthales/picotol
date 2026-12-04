@@ -36,12 +36,11 @@ import {
   schemeColor,
   stripCssComments,
   extractLayerBlock,
-  parseCssBlock,
-  splitSelectors,
   getPicotolTokens,
 } from "./helpers/tokens.mjs";
 import {
   parseLightningAst,
+  selectorHasComponent,
   selectorHasClass,
   selectorHasType,
   selectorHasAttribute,
@@ -268,40 +267,62 @@ describe("Buttons, Search Bars, and Segmented Controls", () => {
     fullCss.includes("min-width: 0"),
     "Segmented fill child items must enforce min-width: 0 to allow flex shrinkage"
   );
-  const componentsParsed = parseCssBlock(extractLayerBlock(fullCss, "components"));
-  const tablistRules = componentsParsed.rules.filter(
-    (r) => r.selector.includes('[role="tablist"]') && r.selector.includes(".pt-segmented")
+  const fullAst = parseLightningAst(fullCss, "dist/picotol.css");
+  const tablistRules = fullAst.styleRules.filter(
+    (r) =>
+      r.layer === "picotol.components" &&
+      !r.media &&
+      r.selectors.some(
+        (sel) => selectorHasAttribute(sel, "role", "tablist") && selectorHasClass(sel, "pt-segmented")
+      )
   );
   assert.equal(tablistRules.length, 1, "Full CSS @layer components must define a single :where([role=\"tablist\"], .pt-segmented) rule");
-  const segmentedBaseRules = tablistRules.flatMap((r) =>
-    r.rules.filter((child) => child.selector.includes("&.pt-segmented"))
+  const segmentedBaseRules = fullAst.styleRules.filter(
+    (r) =>
+      tablistRules.includes(r.parentEntry) &&
+      r.selectors.some(
+        (sel) => sel.length === 2 && sel[0].type === "nesting" && sel[1].type === "class" && sel[1].name === "pt-segmented"
+      )
   );
   assert.equal(segmentedBaseRules.length, 1, "Tablist rule must nest &.pt-segmented container rule");
-  const segmentedFillRules = segmentedBaseRules.flatMap((r) =>
-    r.rules.filter((child) => child.selector.includes(".pt-segmented-fill") && child.selector.includes(".pt-fill"))
+  const segmentedFillRules = fullAst.styleRules.filter(
+    (r) =>
+      segmentedBaseRules.includes(r.parentEntry) &&
+      r.selectors.some(
+        (sel) => selectorHasClass(sel, "pt-segmented-fill") && selectorHasClass(sel, "pt-fill")
+      )
   );
   assert.equal(segmentedFillRules.length, 1, "&.pt-segmented rule must nest &:is(.pt-segmented-fill, .pt-segmented-equal, .pt-fill) modifier rule");
-  const segmentedChildRules = segmentedFillRules.flatMap((r) =>
-    r.rules.filter((child) => child.selector.replace(/\s+/g, "") === "&>*")
+  const segmentedChildRules = fullAst.styleRules.filter(
+    (r) =>
+      segmentedFillRules.includes(r.parentEntry) &&
+      r.selectors.some(
+        (sel) =>
+          sel.some((c) => c.type === "nesting") &&
+          sel.some((c) => c.type === "combinator" && c.value === "child") &&
+          sel.some((c) => c.type === "universal")
+      )
   );
   assert.equal(segmentedChildRules.length, 1, "Segmented fill modifier must define a single & > * child item rule");
-  assert.match(
-    segmentedChildRules[0].declarations.flex,
-    /^1(?:\s+1(?:\s+0(?:%|px)?)?)?$/,
+  const flexDecl = getDeclaration(segmentedChildRules[0], "flex");
+  assert.ok(
+    flexDecl?.value?.grow === 1 &&
+      flexDecl?.value?.shrink === 1 &&
+      (flexDecl?.value?.basis?.value?.value === 0 || flexDecl?.value?.basis?.value?.value?.value === 0),
     "Segmented fill child items must declare flex: 1 / 1 1 0 equal-fill shorthand"
   );
   assert.equal(
-    segmentedChildRules[0].declarations.display,
+    getDeclaration(segmentedChildRules[0], "display")?.value?.outside,
     "block",
     "Segmented fill child items must establish a block formatting context (display: block) to enable text ellipsis truncation"
   );
   assert.equal(
-    segmentedChildRules[0].declarations["min-width"],
-    "0",
+    getDeclaration(segmentedChildRules[0], "min-width")?.value?.value?.value?.value,
+    0,
     "Segmented fill child items must enforce min-width: 0"
   );
   assert.equal(
-    segmentedChildRules[0].declarations["text-overflow"],
+    getDeclaration(segmentedChildRules[0], "text-overflow")?.value,
     "ellipsis",
     "Segmented fill child items must enforce text-overflow: ellipsis"
   );
@@ -1196,28 +1217,48 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       "Mutation control: unguarded parent rule must invert precedence over inner .pt-progress-ok"
     );
 
-    const componentsBlock = extractLayerBlock(fullCss, "components");
-    assert.ok(componentsBlock, "dist/picotol.css must define @layer picotol.components");
-    const parsed = parseCssBlock(componentsBlock);
+    const compRules = fullAst.styleRules.filter((r) => r.layer === "picotol.components" && !r.media);
+    assert.ok(compRules.length > 0, "dist/picotol.css must define @layer picotol.components");
 
     // 4. Badge, Indicator, and Chip declarations + .pt-valid/.pt-invalid retention & shadowed .pt-warning purge
     for (const status of statuses) {
-      const badgeStatusRule = parsed.rules.find((r) => {
-        const parts = splitSelectors(r.selector);
-        return parts.includes(`.pt-badge[data-status="${status}"]`) && parts.includes(`.pt-indicator[data-status="${status}"]`);
-      });
+      const badgeStatusRule = compRules.find(
+        (r) =>
+          r.selectors.some((sel) => selectorHasClass(sel, "pt-badge") && selectorHasAttribute(sel, "data-status", status)) &&
+          r.selectors.some((sel) => selectorHasClass(sel, "pt-indicator") && selectorHasAttribute(sel, "data-status", status))
+      );
       assert.ok(badgeStatusRule, `dist/picotol.css must define .pt-badge / .pt-indicator [data-status="${status}"] rule`);
-      assert.equal(badgeStatusRule.declarations["--pt-icon-color"], `var(--pt-status-${status}-fg)`);
-      assert.equal(badgeStatusRule.declarations.color, "var(--pt-color)");
-      assert.equal(badgeStatusRule.declarations["background-color"], `var(--pt-status-${status}-bg)`);
-      assert.equal(badgeStatusRule.declarations["border-color"], `var(--pt-status-${status}-border)`);
+      assert.equal(getCustomPropertyValueText(badgeStatusRule, "--pt-icon-color"), `var(--pt-status-${status}-fg)`);
+      assert.ok(hasVarReference(getDeclaration(badgeStatusRule, "color"), "--pt-color"));
+      assert.ok(hasVarReference(getDeclaration(badgeStatusRule, "background-color"), `--pt-status-${status}-bg`));
+      assert.ok(hasVarReference(getDeclaration(badgeStatusRule, "border-color"), `--pt-status-${status}-border`));
     }
 
-    const badgeBaseRule = parsed.rules.find((r) => r.selector.includes(".pt-badge") && r.selector.includes(".pt-indicator"));
+    const badgeBaseRule = compRules.find(
+      (r) =>
+        r.selectors.some((sel) => selectorHasClass(sel, "pt-badge") && selectorHasClass(sel, "pt-indicator")) &&
+        r.rules.length > 0
+    );
     assert.ok(badgeBaseRule, "dist/picotol.css must define :where(.pt-badge, .pt-indicator)");
-    assert.ok(badgeBaseRule.rules.some((r) => r.selector === "&.pt-valid" && r.declarations["border-color"] === "var(--pt-valid)"));
-    assert.ok(badgeBaseRule.rules.some((r) => r.selector === "&.pt-invalid" && r.declarations["border-color"] === "var(--pt-invalid)"));
-    assert.ok(!badgeBaseRule.rules.some((r) => r.selector.includes(".pt-warning")), ".pt-badge must not keep shadowed &.pt-warning");
+    const badgeChildRules = compRules.filter((r) => r.parentEntry === badgeBaseRule);
+    assert.ok(
+      badgeChildRules.some(
+        (r) =>
+          r.selectors.some((sel) => selectorHasComponent(sel, (c) => c.type === "nesting") && selectorHasClass(sel, "pt-valid")) &&
+          hasVarReference(getDeclaration(r, "border-color"), "--pt-valid")
+      )
+    );
+    assert.ok(
+      badgeChildRules.some(
+        (r) =>
+          r.selectors.some((sel) => selectorHasComponent(sel, (c) => c.type === "nesting") && selectorHasClass(sel, "pt-invalid")) &&
+          hasVarReference(getDeclaration(r, "border-color"), "--pt-invalid")
+      )
+    );
+    assert.ok(
+      !badgeChildRules.some((r) => r.selectors.some((sel) => selectorHasClass(sel, "pt-warning"))),
+      ".pt-badge must not keep shadowed &.pt-warning"
+    );
 
     // 5. Minified bundle preserves compiled [data-status=...] selectors
     for (const status of statuses) {
@@ -1280,129 +1321,139 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
       ["dist/picotol.css", fullCss],
       ["dist/picotol.core.css", coreCss],
     ]) {
-      const tokensParsed = parseCssBlock(extractLayerBlock(css, "picotol.tokens"));
+      const bundleAst = parseLightningAst(css, name);
+      const tokenRules = bundleAst.styleRules.filter((r) => r.layer === "picotol.tokens" && !r.media);
 
       for (const theme of themes) {
-        const themeRule = tokensParsed.rules.find((r) => {
-          const parts = splitSelectors(r.selector);
-          return parts.includes(`[data-theme="${theme}"]`) && parts.includes(`:host([data-theme="${theme}"])`);
-        });
+        const themeRule = tokenRules.find(
+          (r) =>
+            r.selectors.some((sel) => sel.length === 1 && selectorHasAttribute(sel, "data-theme", theme)) &&
+            r.selectors.some((sel) => selectorHasHost(sel, (inner) => selectorHasAttribute(inner, "data-theme", theme)))
+        );
         assert.ok(themeRule, `${name} must pair [data-theme="${theme}"] with :host([data-theme="${theme}"])`);
-        assert.equal(themeRule.declarations["color-scheme"], theme);
+        assert.equal(getDeclaration(themeRule, "color-scheme")?.value?.[theme], true);
       }
 
       for (const accent of accents) {
-        const accentRule = tokensParsed.rules.find((r) => {
-          const parts = splitSelectors(r.selector);
-          return parts.includes(`[data-accent="${accent}"]`) && parts.includes(`:host([data-accent="${accent}"])`);
-        });
+        const accentRule = tokenRules.find(
+          (r) =>
+            r.selectors.some((sel) => sel.length === 1 && selectorHasAttribute(sel, "data-accent", accent)) &&
+            r.selectors.some((sel) => selectorHasHost(sel, (inner) => selectorHasAttribute(inner, "data-accent", accent)))
+        );
         assert.ok(accentRule, `${name} must pair [data-accent="${accent}"] with :host([data-accent="${accent}"])`);
         if (accent === "blue") {
-          const parts = splitSelectors(accentRule.selector);
-          assert.ok(parts.includes(":root") && parts.includes(":host"));
+          assert.ok(
+            accentRule.selectors.some((sel) => selectorHasPseudoClass(sel, "root")) &&
+              accentRule.selectors.some((sel) => selectorHasHost(sel, "bare"))
+          );
         }
         for (let step = 1; step <= 5; step++) {
           const prop = `--pt-p${step}`;
-          assert.equal(expandHex(accentRule.declarations[prop]), tokens.getToken(prop, "light", accent));
+          assert.equal(expandHex(getCustomPropertyValueText(accentRule, prop)), tokens.getToken(prop, "light", accent));
         }
       }
 
-      const genericAccentRule = tokensParsed.rules.find((r) => {
-        const parts = splitSelectors(r.selector);
-        return (
-          parts.includes(":root") &&
-          parts.includes(":host") &&
-          parts.includes(":where([data-accent])") &&
-          parts.includes(":host([data-accent])")
-        );
-      });
+      const genericAccentRule = tokenRules.find(
+        (r) =>
+          r.selectors.some((sel) => selectorHasPseudoClass(sel, "root")) &&
+          r.selectors.some((sel) => selectorHasHost(sel, "bare")) &&
+          r.selectors.some((sel) =>
+            selectorHasPseudoClass(sel, "where", (c) => c.selectors?.some((s) => selectorHasAttribute(s, "data-accent")))
+          ) &&
+          r.selectors.some((sel) => selectorHasHost(sel, (inner) => selectorHasAttribute(inner, "data-accent")))
+      );
       assert.ok(genericAccentRule, `${name} must pair :where([data-accent]) with :host([data-accent])`);
       for (const primaryProp of ["--pt-primary", "--pt-primary-hover", "--pt-primary-bg", "--pt-primary-hover-bg"]) {
-        assert.ok(Object.hasOwn(genericAccentRule.declarations, primaryProp));
+        assert.ok(getCustomProperty(genericAccentRule, primaryProp));
       }
 
       for (const density of densities) {
-        const densityRule = tokensParsed.rules.find((r) => {
-          const parts = splitSelectors(r.selector);
-          return (
-            parts.includes(`:host([data-density="${density.name}"])`) &&
-            parts.includes(`:host(${density.cls})`) &&
-            parts.includes(`[data-density="${density.name}"]`) &&
-            parts.includes(density.cls)
-          );
-        });
+        const clsName = density.cls.slice(1);
+        const densityRule = tokenRules.find(
+          (r) =>
+            r.selectors.some((sel) => selectorHasHost(sel, (inner) => selectorHasAttribute(inner, "data-density", density.name))) &&
+            r.selectors.some((sel) => selectorHasHost(sel, (inner) => selectorHasClass(inner, clsName))) &&
+            r.selectors.some((sel) => sel.length === 1 && selectorHasAttribute(sel, "data-density", density.name)) &&
+            r.selectors.some((sel) => sel.length === 1 && selectorHasClass(sel, clsName))
+        );
         assert.ok(densityRule, `${name} must pair :host([data-density="${density.name}"]) and :host(${density.cls}) with Light DOM selectors`);
         for (const prop of density.requiredTokens) {
-          assert.ok(Object.hasOwn(densityRule.declarations, prop));
+          assert.ok(getCustomProperty(densityRule, prop));
         }
-        assert.ok(density.expectedSpacing.includes(densityRule.declarations["--pt-spacing"]));
-        assert.ok(Object.hasOwn(densityRule.declarations, "font-size"));
+        assert.ok(density.expectedSpacing.includes(getCustomPropertyValueText(densityRule, "--pt-spacing")));
+        assert.ok(getDeclaration(densityRule, "font-size"));
       }
 
-      const baseParsed = parseCssBlock(extractLayerBlock(css, "picotol.base"));
-      const rootHostBase = baseParsed.rules.find((r) => {
-        const parts = splitSelectors(r.selector);
-        return (
-          parts.includes(":root") &&
-          parts.includes(":host") &&
-          parts.includes(":host([data-theme])") &&
-          parts.includes(":where([data-theme])")
-        );
-      });
+      const baseRules = bundleAst.styleRules.filter((r) => r.layer === "picotol.base" && !r.media);
+      const rootHostBase = baseRules.find(
+        (r) =>
+          r.selectors.some((sel) => selectorHasPseudoClass(sel, "root")) &&
+          r.selectors.some((sel) => selectorHasHost(sel, "bare")) &&
+          r.selectors.some((sel) => selectorHasHost(sel, (inner) => selectorHasAttribute(inner, "data-theme"))) &&
+          r.selectors.some((sel) =>
+            selectorHasPseudoClass(sel, "where", (c) => c.selectors?.some((s) => selectorHasAttribute(s, "data-theme")))
+          )
+      );
       assert.ok(rootHostBase, `${name} @layer picotol.base must style :host and :host([data-theme])`);
-      assert.equal(rootHostBase.declarations.background, "var(--pt-bg)");
-      assert.equal(rootHostBase.declarations.color, "var(--pt-color)");
+      assert.ok(hasVarReference(getDeclaration(rootHostBase, "background"), "--pt-bg"));
+      assert.ok(hasVarReference(getDeclaration(rootHostBase, "color"), "--pt-color"));
 
-      const printRule = baseParsed.rules.find((r) => r.selector === "@media print");
-      assert.ok(printRule, `${name} must declare @media print`);
+      const printRules = bundleAst.styleRules.filter((r) => r.layer === "picotol.base" && r.media === "print");
+      assert.ok(printRules.length > 0, `${name} must declare @media print`);
       assert.ok(
-        printRule.rules.some((r) => {
-          const parts = splitSelectors(r.selector);
-          return parts.includes(":host") && parts.includes(":root");
-        }),
+        printRules.some(
+          (r) =>
+            r.selectors.some((sel) => selectorHasHost(sel, "bare")) &&
+            r.selectors.some((sel) => selectorHasPseudoClass(sel, "root"))
+        ),
         `${name} @media print must include :host alongside :root`
       );
     }
 
     // 3. Component-layer Shadow DOM density overrides in dist/picotol.css
-    const compParsed = parseCssBlock(extractLayerBlock(fullCss, "components"));
-    const cardRule = compParsed.rules.find((r) => r.selector === ":where(article, .pt-card)");
+    const fullAst = parseLightningAst(fullCss, "dist/picotol.css");
+    const compRules = fullAst.styleRules.filter((r) => r.layer === "picotol.components" && !r.media);
+    const hasAllDensityHosts = (r) =>
+      r.selectors.some((sel) => selectorHasHost(sel, (inner) => selectorHasAttribute(inner, "data-density", "compact"))) &&
+      r.selectors.some((sel) => selectorHasHost(sel, (inner) => selectorHasClass(inner, "pt-compact"))) &&
+      r.selectors.some((sel) => selectorHasHost(sel, (inner) => selectorHasAttribute(inner, "data-density", "tight"))) &&
+      r.selectors.some((sel) => selectorHasHost(sel, (inner) => selectorHasClass(inner, "pt-tight")));
+
+    const cardRule = compRules.find(
+      (r) =>
+        r.selectors.some((sel) => selectorHasType(sel, "article") && selectorHasClass(sel, "pt-card")) &&
+        r.rules.length > 0
+    );
     assert.ok(cardRule, "dist/picotol.css must define :where(article, .pt-card)");
-    const cardDensityRule = cardRule.rules.find((r) => {
-      const parts = splitSelectors(r.selector);
-      return (
-        parts.includes(':host([data-density="compact"]) &') &&
-        parts.includes(":host(.pt-compact) &") &&
-        parts.includes(':host([data-density="tight"]) &') &&
-        parts.includes(":host(.pt-tight) &")
-      );
-    });
+    const cardDensityRule = compRules.find((r) => r.parentEntry === cardRule && hasAllDensityHosts(r));
     assert.ok(cardDensityRule, ":where(article, .pt-card) must nest :host(...) compact and tight margin resets");
-    assert.equal(cardDensityRule.declarations["margin-bottom"], "0");
+    assert.equal(getDeclaration(cardDensityRule, "margin-bottom")?.value?.value?.value?.value, 0);
 
-    const progressCompactRule = compParsed.rules.find((r) => {
-      const parts = splitSelectors(r.selector);
-      return (
-        parts.includes(':host([data-density="compact"]) :where(progress, .pt-progress, [role="progressbar"], .pt-meter)') &&
-        parts.includes(':host(.pt-compact) :where(progress, .pt-progress, [role="progressbar"], .pt-meter)')
-      );
-    });
+    const progressCompactRule = compRules.find(
+      (r) =>
+        r.selectors.some(
+          (sel) =>
+            selectorHasHost(sel, (inner) => selectorHasAttribute(inner, "data-density", "compact")) &&
+            selectorHasClass(sel, "pt-meter")
+        ) &&
+        r.selectors.some(
+          (sel) => selectorHasHost(sel, (inner) => selectorHasClass(inner, "pt-compact")) && selectorHasClass(sel, "pt-meter")
+        )
+    );
     assert.ok(progressCompactRule, 'must scope compact progress height override to :host([data-density="compact"]) and :host(.pt-compact)');
-    assert.match(progressCompactRule.declarations["--pt-progress-height"], /^0?\.375rem$/);
+    assert.match(getCustomPropertyValueText(progressCompactRule, "--pt-progress-height") ?? "", /^0?\.375rem$/);
 
-    const chipRule = compParsed.rules.find((r) => r.selector === ":where(.pt-copy-pill, .pt-chip)");
+    const chipRule = compRules.find(
+      (r) =>
+        r.selectors.some((sel) => selectorHasClass(sel, "pt-copy-pill") && selectorHasClass(sel, "pt-chip")) &&
+        r.rules.length > 0
+    );
     assert.ok(chipRule, "dist/picotol.css must define :where(.pt-copy-pill, .pt-chip)");
-    const chipDensityRule = chipRule.rules.find((r) => {
-      const parts = splitSelectors(r.selector);
-      return (
-        parts.includes(':host([data-density="compact"]) &') &&
-        parts.includes(":host(.pt-compact) &") &&
-        parts.includes(':host([data-density="tight"]) &') &&
-        parts.includes(":host(.pt-tight) &")
-      );
-    });
+    const chipDensityRule = compRules.find((r) => r.parentEntry === chipRule && hasAllDensityHosts(r));
     assert.ok(chipDensityRule, ":where(.pt-copy-pill, .pt-chip) must nest :host(...) density padding-block override");
-    assert.equal(chipDensityRule.declarations["padding-block"], "1px");
+    const chipPad = getDeclaration(chipDensityRule, "padding-block");
+    assert.equal(chipPad?.value?.blockStart?.value?.value?.value, 1);
+    assert.equal(chipPad?.value?.blockStart?.value?.value?.unit, "px");
 
     // 4. Minified bundles preserve Shadow DOM :host(...) selectors across themes, accents, and densities (LightningCSS AST)
     for (const [name, minCss] of [
@@ -1979,18 +2030,26 @@ describe("Meters, Gauges, and Range Markers", () => {
   // In downstream Terminus markup, .pt-meter-mark is the outer container drawing a pin via :before.
   // Downstream inner elements with .pt-meter-pin must NOT be styled by picotol (drawing 0 duplicate pins),
   // while .pt-meter-label is styled as a label and receives z-index stacking.
-  // Uses brace-depth-aware parseCssBlock so selector parentheses and declaration order cannot cause false failures.
-  const componentsParsed = parseCssBlock(extractLayerBlock(fullCss, "components"));
-  const meterMarkRules = componentsParsed.rules.filter((r) => r.selector.includes(".pt-meter-mark"));
+  // Uses parseLightningAst so selector parentheses and declaration order cannot cause false failures.
+  const fullAst = parseLightningAst(fullCss, "dist/picotol.css");
+  const meterMarkRules = fullAst.styleRules.filter(
+    (r) =>
+      r.layer === "picotol.components" &&
+      !r.media &&
+      r.selectors.some((sel) => selectorHasClass(sel, "pt-meter-mark"))
+  );
   assert.ok(meterMarkRules.length > 0, "Full bundle @layer components must define .pt-meter-mark rules");
 
-  const hasBeforePinRule = meterMarkRules.some((r) =>
-    r.rules.some(
-      (child) =>
-        child.selector === "&:before" &&
-        child.declarations.content === '""'
-    )
-  );
+  const hasBeforePinRule = fullAst.styleRules.some((r) => {
+    if (
+      !meterMarkRules.includes(r.parentEntry) ||
+      !r.selectors.some((sel) => selectorHasComponent(sel, (c) => c.type === "nesting") && selectorHasPseudoElement(sel, "before"))
+    ) {
+      return false;
+    }
+    const contentTok = getDeclaration(r, "content")?.value?.value?.[0];
+    return contentTok?.type === "token" && contentTok.value?.type === "string" && contentTok.value?.value === "";
+  });
   assert.ok(
     hasBeforePinRule,
     "Outer .pt-meter-mark must draw pin pseudo-element via nested &:before { content: \"\" }"
@@ -2006,7 +2065,7 @@ describe("Meters, Gauges, and Range Markers", () => {
   );
 
   const hasMeterMarkZIndex = meterMarkRules.some((r) =>
-    r.declarations["z-index"]?.includes("var(--pt-meter-mark-z")
+    hasVarReference(getDeclaration(r, "z-index"), "--pt-meter-mark-z")
   );
   assert.ok(
     hasMeterMarkZIndex,
@@ -2224,26 +2283,40 @@ describe("Disclosures, Popovers, and Tooltips", () => {
     "dist/picotol.css",
   ];
 
-  function collectPointerEventsValues(ruleNode) {
+  function collectPointerEventsValues(ast, ruleNode) {
     const values = [];
-    if (Object.hasOwn(ruleNode.declarations, "pointer-events")) {
-      values.push(ruleNode.declarations["pointer-events"]);
+    const peDecl = getDeclaration(ruleNode, "pointer-events");
+    if (peDecl?.value?.value?.[0]?.value?.value !== undefined) {
+      values.push(peDecl.value.value[0].value.value);
     }
-    for (const child of ruleNode.rules) {
-      values.push(...collectPointerEventsValues(child));
+    for (const child of ast.styleRules) {
+      if (child.parentEntry === ruleNode) {
+        values.push(...collectPointerEventsValues(ast, child));
+      }
     }
     return values;
   }
 
-  function resolvePseudoDeclarations(activeRule, pseudoName) {
-    const pseudoRe = new RegExp(`^&::?${pseudoName}$`);
+  function resolvePseudoDeclarations(ast, activeRule, pseudoName) {
     const merged = {};
     let matchedCount = 0;
-    for (const r of activeRule.rules) {
-      const parts = splitSelectors(r.selector);
-      if (parts.some((p) => pseudoRe.test(p))) {
+    for (const r of ast.styleRules) {
+      if (r.parentEntry !== activeRule) continue;
+      if (
+        r.selectors.some(
+          (sel) => selectorHasComponent(sel, (c) => c.type === "nesting") && selectorHasPseudoElement(sel, pseudoName)
+        )
+      ) {
         matchedCount++;
-        Object.assign(merged, r.declarations);
+        for (const d of r.declarations) {
+          const prop =
+            d.property === "unparsed"
+              ? d.value?.propertyId?.property
+              : d.property === "custom"
+                ? d.value?.name
+                : d.property;
+          if (prop) merged[prop] = d;
+        }
       }
     }
     return { matchedCount, declarations: merged };
@@ -2251,24 +2324,36 @@ describe("Disclosures, Popovers, and Tooltips", () => {
 
   for (const relPath of bundles) {
     const css = fs.readFileSync(path.join(ROOT, relPath), "utf8");
-    const componentsBlock = extractLayerBlock(css, "components");
-    assert.ok(componentsBlock, `${relPath} must contain @layer components`);
-    const parsed = parseCssBlock(componentsBlock);
+    const ast = parseLightningAst(css, relPath);
+    const compRules = ast.styleRules.filter((r) => r.layer === "picotol.components" && !r.media);
+    assert.ok(compRules.length > 0, `${relPath} must contain @layer components`);
 
-    const tooltipRules = parsed.rules.filter((r) => r.selector.startsWith("[data-tooltip]"));
+    const tooltipRules = compRules.filter(
+      (r) => !r.parentEntry && r.selectors.some((sel) => sel[0]?.type === "attribute" && sel[0]?.name === "data-tooltip")
+    );
     assert.equal(tooltipRules.length, 1, `${relPath} must define a single [data-tooltip] rule`);
     const tooltipRule = tooltipRules[0];
 
     // Negative assertion: pointer-events: none must never appear anywhere inside [data-tooltip]
-    const allPointerEvents = collectPointerEventsValues(tooltipRule);
+    const allPointerEvents = collectPointerEventsValues(ast, tooltipRule);
     assert.ok(
       !allPointerEvents.includes("none"),
       `${relPath}: [data-tooltip] must not contain pointer-events: none (found: ${allPointerEvents.join(", ")})`
     );
 
     // Locate hover/focus-visible container rule and resolve effective ::before (bubble) and ::after (hover bridge) declarations
-    const activeRules = tooltipRule.rules.filter((r) =>
-      /^&:is\(\s*:hover\s*,\s*:focus-visible\s*\)$/.test(r.selector)
+    const activeRules = compRules.filter(
+      (r) =>
+        r.parentEntry === tooltipRule &&
+        r.selectors.some((sel) =>
+          selectorHasPseudoClass(
+            sel,
+            "is",
+            (c) =>
+              c.selectors?.some((s) => selectorHasPseudoClass(s, "hover")) &&
+              c.selectors?.some((s) => selectorHasPseudoClass(s, "focus-visible"))
+          )
+        )
     );
     assert.equal(
       activeRules.length,
@@ -2277,50 +2362,84 @@ describe("Disclosures, Popovers, and Tooltips", () => {
     );
     const activeRule = activeRules[0];
 
-    const beforeRes = resolvePseudoDeclarations(activeRule, "before");
-    const afterRes = resolvePseudoDeclarations(activeRule, "after");
+    const beforeRes = resolvePseudoDeclarations(ast, activeRule, "before");
+    const afterRes = resolvePseudoDeclarations(ast, activeRule, "after");
     assert.ok(beforeRes.matchedCount >= 1, `${relPath}: [data-tooltip] active rule must define &::before bubble`);
     assert.ok(afterRes.matchedCount >= 1, `${relPath}: [data-tooltip] active rule must define &::after hover bridge`);
 
     const beforeDecl = beforeRes.declarations;
     const afterDecl = afterRes.declarations;
 
-    assert.equal(beforeDecl.content, "attr(data-tooltip)", `${relPath}: ::before must render attr(data-tooltip)`);
-    assert.equal(beforeDecl.position, "absolute", `${relPath}: ::before must be position: absolute`);
-    assert.equal(beforeDecl["pointer-events"], "auto", `${relPath}: ::before must set pointer-events: auto`);
-    assert.equal(beforeDecl.left, "50%", `${relPath}: ::before must center at left: 50%`);
-    assert.match(beforeDecl.transform ?? "", /^translateX?\(-50%\)$/, `${relPath}: ::before must center with translateX(-50%)`);
-    assert.match(
-      beforeDecl["z-index"] ?? "",
-      /^var\(--pt-z-tooltip,\s*99\)$/,
+    const beforeContentFn = beforeDecl.content?.value?.value?.[0];
+    assert.ok(
+      beforeContentFn?.type === "function" &&
+        beforeContentFn.value?.name === "attr" &&
+        beforeContentFn.value?.arguments?.[0]?.value?.value === "data-tooltip",
+      `${relPath}: ::before must render attr(data-tooltip)`
+    );
+    assert.equal(beforeDecl.position?.value?.type, "absolute", `${relPath}: ::before must be position: absolute`);
+    assert.equal(
+      beforeDecl["pointer-events"]?.value?.value?.[0]?.value?.value,
+      "auto",
+      `${relPath}: ::before must set pointer-events: auto`
+    );
+    assert.equal(beforeDecl.left?.value?.value?.value, 0.5, `${relPath}: ::before must center at left: 50%`);
+    assert.equal(getTranslateXPct(beforeDecl.transform), -0.5, `${relPath}: ::before must center with translateX(-50%)`);
+    assert.ok(
+      hasVarReference(beforeDecl["z-index"], "--pt-z-tooltip") &&
+        beforeDecl["z-index"]?.value?.value?.[0]?.value?.fallback?.[0]?.value?.value === 99,
       `${relPath}: ::before must set z-index: var(--pt-z-tooltip, 99)`
     );
 
-    assert.equal(afterDecl.content, '""', `${relPath}: ::after hover bridge must set content: ""`);
-    assert.equal(afterDecl.position, "absolute", `${relPath}: ::after hover bridge must be position: absolute`);
-    assert.equal(afterDecl["pointer-events"], "auto", `${relPath}: ::after hover bridge must set pointer-events: auto`);
-    assert.equal(afterDecl.bottom, "100%", `${relPath}: ::after hover bridge must start at bottom: 100% (top edge of trigger)`);
-    assert.equal(afterDecl.left, "50%", `${relPath}: ::after hover bridge must center at left: 50%`);
-    assert.match(afterDecl.transform ?? "", /^translateX?\(-50%\)$/, `${relPath}: ::after hover bridge must center with translateX(-50%)`);
+    const afterContentTok = afterDecl.content?.value?.value?.[0];
+    assert.ok(
+      afterContentTok?.type === "token" && afterContentTok.value?.type === "string" && afterContentTok.value?.value === "",
+      `${relPath}: ::after hover bridge must set content: ""`
+    );
+    assert.equal(afterDecl.position?.value?.type, "absolute", `${relPath}: ::after hover bridge must be position: absolute`);
     assert.equal(
-      afterDecl["z-index"],
-      beforeDecl["z-index"],
-      `${relPath}: ::after hover bridge must share z-index (${beforeDecl["z-index"]}) with ::before bubble`
+      afterDecl["pointer-events"]?.value?.value?.[0]?.value?.value,
+      "auto",
+      `${relPath}: ::after hover bridge must set pointer-events: auto`
     );
     assert.equal(
-      afterDecl.width,
-      beforeDecl["max-width"],
-      `${relPath}: ::after hover bridge width (${afterDecl.width}) must cover ::before max-width (${beforeDecl["max-width"]}) for diagonal overhang travel`
+      afterDecl.bottom?.value?.value?.value,
+      1,
+      `${relPath}: ::after hover bridge must start at bottom: 100% (top edge of trigger)`
+    );
+    assert.equal(afterDecl.left?.value?.value?.value, 0.5, `${relPath}: ::after hover bridge must center at left: 50%`);
+    assert.equal(getTranslateXPct(afterDecl.transform), -0.5, `${relPath}: ::after hover bridge must center with translateX(-50%)`);
+    assert.deepEqual(
+      afterDecl["z-index"]?.value,
+      beforeDecl["z-index"]?.value,
+      `${relPath}: ::after hover bridge must share z-index with ::before bubble`
+    );
+    assert.deepEqual(
+      afterDecl.width?.value,
+      beforeDecl["max-width"]?.value,
+      `${relPath}: ::after hover bridge width must cover ::before max-width for diagonal overhang travel`
     );
 
     // Geometric continuity check: bridge height must cover the exact vertical gap below the bubble
-    const gapMatch = (beforeDecl.bottom ?? "").match(/^calc\(100%\s*\+\s*(0?\.\d+|\d+(?:\.\d+)?)rem\)$/);
-    assert.ok(gapMatch, `${relPath}: ::before bottom must be calc(100% + <gap>rem), got "${beforeDecl.bottom}"`);
-    const bubbleGapRem = parseFloat(gapMatch[1]);
+    const bottomCalc = beforeDecl.bottom?.value?.value?.value?.value;
+    const bottomSum = bottomCalc?.type === "sum" ? bottomCalc.value : bottomCalc?.value?.value;
+    assert.ok(
+      Array.isArray(bottomSum) &&
+        bottomSum.length === 2 &&
+        bottomSum[0]?.value?.type === "percentage" &&
+        bottomSum[0]?.value?.value === 1 &&
+        bottomSum[1]?.value?.type === "dimension" &&
+        bottomSum[1]?.value?.value?.unit === "rem",
+      `${relPath}: ::before bottom must be calc(100% + <gap>rem)`
+    );
+    const bubbleGapRem = bottomSum[1].value.value.value;
 
-    const heightMatch = (afterDecl.height ?? "").match(/^(0?\.\d+|\d+(?:\.\d+)?)rem$/);
-    assert.ok(heightMatch, `${relPath}: ::after height must be <height>rem, got "${afterDecl.height}"`);
-    const bridgeHeightRem = parseFloat(heightMatch[1]);
+    assert.equal(
+      afterDecl.height?.value?.value?.value?.unit,
+      "rem",
+      `${relPath}: ::after height must be <height>rem`
+    );
+    const bridgeHeightRem = afterDecl.height.value.value.value.value;
 
     assert.ok(
       bridgeHeightRem >= bubbleGapRem && bubbleGapRem > 0,
@@ -2488,90 +2607,96 @@ describe("Dialogs, Modals, Drawers, and Toasts", () => {
 
   for (const relPath of bundles) {
     const css = fs.readFileSync(path.join(ROOT, relPath), "utf8");
-    const componentsBlock = extractLayerBlock(css, "components");
-    assert.ok(componentsBlock, `${relPath} must contain @layer components`);
-    const parsed = parseCssBlock(componentsBlock);
+    const ast = parseLightningAst(css, relPath);
+    const compRules = ast.styleRules.filter((r) => r.layer === "picotol.components" && !r.media);
+    assert.ok(compRules.length > 0, `${relPath} must contain @layer components`);
 
-    const toastRules = parsed.rules.filter((r) => {
-      const s = r.selector.replace(/\s+/g, "");
-      return s === ":where(.pt-toast)";
-    });
+    const toastRules = compRules.filter(
+      (r) =>
+        !r.parentEntry &&
+        r.selectors.length === 1 &&
+        selectorHasPseudoClass(r.selectors[0], "where", (c) => c.selectors?.some((s) => selectorHasClass(s, "pt-toast"))) &&
+        getDeclaration(r, "visibility")
+    );
     assert.equal(toastRules.length, 1, `${relPath} must define a single :where(.pt-toast) rule`);
     const toastRule = toastRules[0];
 
     // Hidden state assertions (including negative pointer-events guard)
     assert.equal(
-      toastRule.declarations.visibility,
+      getDeclaration(toastRule, "visibility")?.value,
       "hidden",
       `${relPath}: hidden .pt-toast must set visibility: hidden`
     );
     assert.equal(
-      toastRule.declarations.opacity,
-      "0",
+      getDeclaration(toastRule, "opacity")?.value,
+      0,
       `${relPath}: hidden .pt-toast must set opacity: 0`
     );
     assert.equal(
-      toastRule.declarations["pointer-events"],
+      getDeclaration(toastRule, "pointer-events")?.value?.value?.[0]?.value?.value,
       "none",
       `${relPath}: hidden .pt-toast must keep pointer-events: none`
     );
-    assert.match(
-      toastRule.declarations.transition ?? "",
-      /visibility\s+0s\s+linear\s+0?\.2s/,
+    assert.ok(
+      getDeclaration(toastRule, "transition")?.value?.some(
+        (t) =>
+          t.property?.property === "visibility" &&
+          t.duration?.value === 0 &&
+          t.timingFunction?.type === "linear" &&
+          Math.abs((t.delay?.value ?? 0) - 0.2) < 1e-6
+      ),
       `${relPath}: hidden .pt-toast must delay visibility: hidden until the 0.2s fade-out completes`
     );
 
     // Shown state assertions (.pt-show)
+    const shownRules = compRules.filter((r) => r.parentEntry === toastRule);
     assert.equal(
-      toastRule.rules.length,
+      shownRules.length,
       1,
       `${relPath}: :where(.pt-toast) must nest a single shown-state rule for .pt-show`
     );
-    const shownRule = toastRule.rules[0];
+    const shownRule = shownRules[0];
     assert.ok(
-      shownRule.selector.includes(".pt-show"),
+      shownRule.selectors.some((sel) => selectorHasClass(sel, "pt-show")),
       `${relPath}: shown toast selector must target .pt-show`
     );
 
     assert.equal(
-      shownRule.declarations.visibility,
+      getDeclaration(shownRule, "visibility")?.value,
       "visible",
       `${relPath}: shown .pt-toast must set visibility: visible`
     );
     assert.equal(
-      shownRule.declarations["transition-delay"],
-      "0s",
+      getDeclaration(shownRule, "transition-delay")?.value?.[0]?.value,
+      0,
       `${relPath}: shown .pt-toast must reset transition-delay: 0s as an entrance guard`
     );
     assert.equal(
-      shownRule.declarations.opacity,
-      "1",
+      getDeclaration(shownRule, "opacity")?.value,
+      1,
       `${relPath}: shown .pt-toast must set opacity: 1`
     );
     assert.equal(
-      shownRule.declarations["pointer-events"],
+      getDeclaration(shownRule, "pointer-events")?.value?.value?.[0]?.value?.value,
       "auto",
       `${relPath}: shown .pt-toast must restore pointer-events: auto`
     );
 
     // Verify @layer base prefers-reduced-motion rule targets * with transition: none !important
-    const baseBlock = extractLayerBlock(css, "base");
-    assert.ok(baseBlock, `${relPath} must contain @layer base`);
-    const parsedBase = parseCssBlock(baseBlock);
-    const reducedMotionMedia = parsedBase.rules.find((r) =>
-      /^@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)$/.test(r.selector)
+    const reducedMotionRules = ast.styleRules.filter(
+      (r) => r.layer === "picotol.base" && r.media === "prefers-reduced-motion: reduce"
     );
-    assert.ok(reducedMotionMedia, `${relPath}: @layer base must define @media (prefers-reduced-motion: reduce)`);
-    const universalTransitionRule = reducedMotionMedia.rules.find((r) =>
-      splitSelectors(r.selector).includes("*")
+    assert.ok(reducedMotionRules.length > 0, `${relPath}: @layer base must define @media (prefers-reduced-motion: reduce)`);
+    const universalTransitionRule = reducedMotionRules.find((r) =>
+      r.selectors.some((sel) => sel.length === 1 && sel[0].type === "universal")
     );
     assert.ok(
       universalTransitionRule,
       `${relPath}: @media (prefers-reduced-motion: reduce) must include universal (*) selector rule`
     );
-    assert.match(
-      universalTransitionRule.declarations.transition ?? "",
-      /^none\s*!important$/,
+    const rmTransition = getDeclaration(universalTransitionRule, "transition");
+    assert.ok(
+      rmTransition?.important === true && rmTransition?.value?.[0]?.property?.property === "none",
       `${relPath}: universal (*) rule under prefers-reduced-motion: reduce must set transition: none !important`
     );
   }
@@ -3210,16 +3335,14 @@ describe("Cards, Layout Grids, and Density Resets", () => {
     );
   }
 
-  // 3. Demo Meter clearance: vertical spacing between bottom-placed pins and top-placed pins (parser-based)
-  const meterElements = [
-    ...demoHtml.matchAll(/<([a-zA-Z0-9]+)\b(?=[^>]*\bclass=["'][^"']*\bpt-meter\b[^"']*["'])(?=[^>]*\bstyle=["']([^"']*)["'])[^>]*>/gi)
+  // 3. Demo Meter clearance: CSS :has() reserves block margins without inline margin-top workarounds (parser-based)
+  const meterWithInlineMarginTop = [
+    ...demoHtml.matchAll(/<([a-zA-Z0-9]+)\b(?=[^>]*\bclass=["'][^"']*\bpt-meter\b[^"']*["'])(?=[^>]*\bstyle=["'][^"']*\bmargin-top\s*:[^"']*["'])[^>]*>/gi)
   ];
-  const hasClearedMeter = meterElements.some(([, , style]) =>
-    /(?:^|;)\s*margin-top\s*:\s*2\.75rem\b/i.test(style)
-  );
-  assert.ok(
-    hasClearedMeter,
-    "dist/demo/index.html must allocate 2.75rem vertical margin for Section 7 gauge threshold clearance on .pt-meter"
+  assert.equal(
+    meterWithInlineMarginTop.length,
+    0,
+    "dist/demo/index.html .pt-meter elements must not use inline style=\"margin-top: ...\" workarounds"
   );
 
   // 4. README documentation parity (parser-based section matching)
@@ -3249,46 +3372,116 @@ describe("Cards, Layout Grids, and Density Resets", () => {
 
   for (const relPath of bundles) {
     const css = fs.readFileSync(path.join(ROOT, relPath), "utf8");
-    const componentsBlock = extractLayerBlock(css, "components");
-    assert.ok(componentsBlock, `${relPath} must contain @layer components`);
-    const parsed = parseCssBlock(componentsBlock);
+    const ast = parseLightningAst(css, relPath);
+    const compRules = ast.styleRules.filter((r) => r.layer === "picotol.components" && !r.media);
+    assert.ok(compRules.length > 0, `${relPath} must contain @layer components`);
 
-    const sheetRule = parsed.rules.find((r) => r.selector.startsWith(":where(.sheet") || r.selector.startsWith(":where(.pt-sheet"));
-    assert.ok(sheetRule, `${relPath}: must define .sheet rule`);
-    const sheetHasArticle = sheetRule.rules.find((r) => /^&:has\(\s*>\s*article\s*\)$/.test(r.selector));
+    const sheetRules = compRules.filter(
+      (r) => !r.parentEntry && r.selectors.some((sel) => selectorHasClass(sel, "sheet") || selectorHasClass(sel, "pt-sheet"))
+    );
+    assert.ok(sheetRules.length > 0, `${relPath}: must define .sheet rule`);
+    const sheetHasArticle = compRules.find(
+      (r) =>
+        sheetRules.includes(r.parentEntry) &&
+        r.selectors.some((sel) =>
+          selectorHasPseudoClass(sel, "has", (c) => c.selectors?.some((s) => selectorHasType(s, "article")))
+        ) &&
+        getDeclaration(r, "align-items")
+    );
     assert.ok(sheetHasArticle, `${relPath}: .sheet must nest &:has(> article)`);
-    assert.equal(sheetHasArticle.declarations["align-items"], "stretch", `${relPath}: .sheet:has(> article) must preserve align-items: stretch`);
-    assert.equal(sheetHasArticle.declarations["justify-content"], "flex-start", `${relPath}: .sheet:has(> article) must preserve justify-content: flex-start`);
+    const alignItemsVal = getDeclaration(sheetHasArticle, "align-items")?.value;
+    assert.equal(alignItemsVal?.type ?? alignItemsVal, "stretch", `${relPath}: .sheet:has(> article) must preserve align-items: stretch`);
+    const justifyContentVal = getDeclaration(sheetHasArticle, "justify-content")?.value;
+    assert.equal(
+      typeof justifyContentVal?.value === "string" ? justifyContentVal.value : justifyContentVal?.type ?? justifyContentVal,
+      "flex-start",
+      `${relPath}: .sheet:has(> article) must preserve justify-content: flex-start`
+    );
 
-    const progressRoleRule = parsed.rules.find((r) => /\[role=["']?progressbar["']?\]:not\(progress\)/.test(r.selector));
+    const progressRoleRule = compRules.find(
+      (r) =>
+        !r.parentEntry &&
+        r.selectors.some(
+          (sel) =>
+            selectorHasAttribute(sel, "role", "progressbar") &&
+            selectorHasPseudoClass(sel, "not", (c) => c.selectors?.some((s) => selectorHasType(s, "progress")))
+        )
+    );
     assert.ok(progressRoleRule, `${relPath}: must define [role=progressbar]:not(progress) rule`);
-    const progressHasMarker = progressRoleRule.rules.find((r) => r.selector.startsWith("&:has(.pt-gauge-marker"));
+    const progressHasMarker = compRules.find(
+      (r) =>
+        r.parentEntry === progressRoleRule &&
+        r.selectors.some((sel) =>
+          selectorHasPseudoClass(sel, "has", (c) => c.selectors?.some((s) => selectorHasClass(s, "pt-gauge-marker")))
+        )
+    );
     assert.ok(progressHasMarker, `${relPath}: [role=progressbar]:not(progress) must nest &:has(.pt-gauge-marker, ...) rule`);
-    assert.equal(progressHasMarker.declarations.overflow, "visible", `${relPath}: [role=progressbar]:not(progress) with markers must set overflow: visible`);
+    assert.equal(getDeclaration(progressHasMarker, "overflow")?.value?.x, "visible", `${relPath}: [role=progressbar]:not(progress) with markers must set overflow: visible`);
 
-    const meterProgressHasMarker = parsed.rules.find((r) => r.selector.startsWith(":where(.pt-meter") && r.selector.includes(":has(.pt-gauge-marker"));
+    const meterProgressHasMarker = compRules.find(
+      (r) =>
+        !r.parentEntry &&
+        r.selectors.some(
+          (sel) =>
+            selectorHasClass(sel, "pt-meter") &&
+            selectorHasPseudoClass(sel, "has", (c) => c.selectors?.some((s) => selectorHasClass(s, "pt-gauge-marker")))
+        )
+    );
     assert.ok(meterProgressHasMarker, `${relPath}: must define :where(.pt-meter, .pt-progress):has(...) rule`);
-    assert.equal(meterProgressHasMarker.declarations.overflow, "visible", `${relPath}: :where(.pt-meter, .pt-progress):has(...) must set overflow: visible`);
+    assert.equal(getDeclaration(meterProgressHasMarker, "overflow")?.value?.x, "visible", `${relPath}: :where(.pt-meter, .pt-progress):has(...) must set overflow: visible`);
 
-    const meterRule = parsed.rules.find((r) => r.selector === ":where(.pt-meter)");
+    const meterRule = compRules.find(
+      (r) =>
+        !r.parentEntry &&
+        r.selectors.length === 1 &&
+        selectorHasPseudoClass(r.selectors[0], "where", (c) => c.selectors?.some((s) => s.length === 1 && selectorHasClass(s, "pt-meter")))
+    );
     assert.ok(meterRule, `${relPath}: must define :where(.pt-meter) rule`);
     assert.ok(
-      !meterRule.rules.some((r) => r.selector.startsWith("&:has(.pt-gauge-marker")),
+      !compRules.some(
+        (r) =>
+          r.parentEntry === meterRule &&
+          r.selectors.some((sel) =>
+            selectorHasPseudoClass(sel, "has", (c) => c.selectors?.some((s) => selectorHasClass(s, "pt-gauge-marker")))
+          )
+      ),
       `${relPath}: :where(.pt-meter) must not duplicate nested &:has(.pt-gauge-marker) rule`
     );
 
-    const tablistRule = parsed.rules.find((r) => r.selector.includes("tablist") && r.selector.includes(".pt-segmented"));
+    const tablistRule = compRules.find(
+      (r) =>
+        !r.parentEntry &&
+        r.selectors.some((sel) => selectorHasAttribute(sel, "role", "tablist") && selectorHasClass(sel, "pt-segmented"))
+    );
     assert.ok(tablistRule, `${relPath}: must define :where([role="tablist"], .pt-segmented) rule`);
-    const segGroupRule = tablistRule.rules.find((r) => r.selector.includes("pt-segmented-fill"));
+    const segGroupRule = compRules.find(
+      (r) =>
+        r.parentEntry === tablistRule &&
+        r.selectors.some((sel) => selectorHasClass(sel, "pt-segmented-fill"))
+    );
     assert.ok(segGroupRule, `${relPath}: must define nested .pt-segmented / .pt-segmented-fill rule`);
-    const segFillRule = segGroupRule.rules.find((r) => r.selector.includes("pt-segmented-fill"));
+    const segFillRule = compRules.find(
+      (r) =>
+        r.parentEntry === segGroupRule &&
+        r.selectors.some((sel) => selectorHasClass(sel, "pt-segmented-fill"))
+    );
     assert.ok(segFillRule, `${relPath}: must define &:is(.pt-segmented-fill, .pt-segmented-equal, .pt-fill) rule`);
-    const segFillChildRule = segFillRule.rules.find((r) => /^&\s*>\s*\*$/.test(r.selector));
+    const segFillChildRule = compRules.find(
+      (r) =>
+        r.parentEntry === segFillRule &&
+        r.selectors.some(
+          (sel) =>
+            sel.some((c) => c.type === "nesting") &&
+            sel.some((c) => c.type === "combinator" && c.value === "child") &&
+            sel.some((c) => c.type === "universal")
+        )
+    );
     assert.ok(segFillChildRule, `${relPath}: .pt-segmented-fill must define & > * child rule`);
-    assert.equal(segFillChildRule.declarations.display, "block", `${relPath}: .pt-segmented-fill > * must set display: block`);
-    assert.equal(segFillChildRule.declarations["text-align"], "center", `${relPath}: .pt-segmented-fill > * must set text-align: center`);
-    assert.ok(
-      !Object.hasOwn(segFillChildRule.declarations, "justify-content"),
+    assert.equal(getDeclaration(segFillChildRule, "display")?.value?.outside, "block", `${relPath}: .pt-segmented-fill > * must set display: block`);
+    assert.equal(getDeclaration(segFillChildRule, "text-align")?.value, "center", `${relPath}: .pt-segmented-fill > * must set text-align: center`);
+    assert.equal(
+      getDeclaration(segFillChildRule, "justify-content"),
+      null,
       `${relPath}: display: block .pt-segmented-fill > * must omit no-op justify-content`
     );
   }
@@ -4055,6 +4248,10 @@ describe("Negative Inputs and Boundary Edge Cases", () => {
       "RTL .pt-meter showcase must include 80% center mark"
     );
     assert.ok(
+      /<div\b[^>]*\bdata-placement="bottom"[^>]*\bdata-align="center"[^>]*--pt-marker-pos:\s*80%/.test(rtlSection),
+      "RTL .pt-meter showcase must stagger 80% center mark with data-placement=\"bottom\""
+    );
+    assert.ok(
       rtlSection.includes('class="pt-meter-mark pt-meter-mark--end"') && rtlSection.includes('--pt-marker-pos: 100%'),
       "RTL .pt-meter showcase must include 100% end mark"
     );
@@ -4088,5 +4285,93 @@ describe("Negative Inputs and Boundary Edge Cases", () => {
         `Palette Explorer must include searchable ${scheme} swatch group`
       );
     }
+  });
+
+  test("Zero-specificity :where(.pt-meter:has(...)) reserves block margins for protruding labels (#321 MVP 1)", () => {
+    const fullAst = parseLightningAst(getDistCss(), "dist/picotol.css");
+    const minAst = parseLightningAst(getDistMinCss(), "dist/picotol.min.css");
+
+    for (const [label, ast] of [["dist/picotol.css", fullAst], ["dist/picotol.min.css", minAst]]) {
+      const topRule = ast.styleRules.find((r) =>
+        r.selectors.some((sel) =>
+          selectorHasPseudoClass(sel, "where", (c) =>
+            c.selectors?.some(
+              (s) =>
+                selectorHasClass(s, "pt-meter") &&
+                selectorHasPseudoClass(s, "has", (h) =>
+                  h.selectors?.some(
+                    (hs) =>
+                      selectorHasPseudoClass(hs, "is", (isArg) =>
+                        isArg.selectors?.some((isSel) => selectorHasClass(isSel, "pt-meter-label")) &&
+                        isArg.selectors?.some((isSel) => selectorHasClass(isSel, "pt-gauge-label")) &&
+                        isArg.selectors?.some((isSel) => selectorHasAttribute(isSel, "data-label"))
+                      ) &&
+                      selectorHasPseudoClass(hs, "not")
+                  )
+                )
+            )
+          )
+        )
+      );
+      assert.ok(topRule, `${label} AST must define :where(.pt-meter:has(...)) top block-margin rule`);
+      const topMargin = getDeclaration(topRule, "margin-block-start");
+      assert.equal(topMargin?.value?.value?.value?.unit, "rem", `${label}: margin-block-start must use rem`);
+      assert.ok(topMargin?.value?.value?.value?.value >= 2, `${label}: margin-block-start must reserve >= 2rem`);
+
+      const bottomRule = ast.styleRules.find((r) =>
+        r.selectors.some((sel) =>
+          selectorHasPseudoClass(sel, "where", (c) =>
+            c.selectors?.some(
+              (s) =>
+                selectorHasClass(s, "pt-meter") &&
+                selectorHasPseudoClass(s, "has", (h) =>
+                  h.selectors?.some(
+                    (hs) =>
+                      !selectorHasPseudoClass(hs, "not") &&
+                      (selectorHasClass(hs, "pt-bottom") ||
+                        selectorHasAttribute(hs, "data-placement", "bottom"))
+                  )
+                )
+            )
+          )
+        )
+      );
+      assert.ok(bottomRule, `${label} AST must define :where(.pt-meter:has(.pt-bottom, [data-placement="bottom"])) bottom block-margin rule`);
+      const bottomMargin = getDeclaration(bottomRule, "margin-block-end");
+      assert.equal(bottomMargin?.value?.value?.value?.unit, "rem", `${label}: margin-block-end must use rem`);
+      assert.ok(bottomMargin?.value?.value?.value?.value >= 1.5, `${label}: margin-block-end must reserve >= 1.5rem`);
+
+      // Negative & boundary assertions: top-only and bottom-only reservations must remain decoupled
+      assert.equal(
+        getDeclaration(topRule, "margin-block-end"),
+        null,
+        `${label}: top label rule must not reserve margin-block-end`
+      );
+      assert.equal(
+        getDeclaration(bottomRule, "margin-block-start"),
+        null,
+        `${label}: bottom label rule must not reserve margin-block-start`
+      );
+    }
+
+    // Two-tier isolation & demo workaround removal negative assertions
+    const coreAst = parseLightningAst(getCoreCss(), "dist/picotol.core.css");
+    assert.equal(
+      coreAst.styleRules.some((r) =>
+        r.selectors.some((sel) =>
+          selectorHasPseudoClass(sel, "where", (c) =>
+            c.selectors?.some((s) => selectorHasClass(s, "pt-meter") && selectorHasPseudoClass(s, "has"))
+          )
+        )
+      ),
+      false,
+      "dist/picotol.core.css must not include :where(.pt-meter:has(...)) extended component rules"
+    );
+    const demoHtml = getDemoHtml();
+    assert.equal(
+      /class="pt-meter[^"]*"[^>]*style="margin-top:/.test(demoHtml),
+      false,
+      "dist/demo/index.html must not retain obsolete inline style=\"margin-top:...\" workarounds on .pt-meter"
+    );
   });
 });

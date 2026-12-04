@@ -27,7 +27,7 @@ const EXPECTED_TAG_GUARD_SHA_REF = '${{needs.tag-guard.outputs.sha}}';
 const EXPECTED_RELEASE_TAG_ENV = '${{github.event.release.tag_name||inputs.tag}}';
 const EXPECTED_REF_NAME_ENV = '${{github.ref_name}}';
 const EXPECTED_CI_CALL_CHECKOUT_REF = "${{inputs.ref||''}}";
-const EXPECTED_NOTIFY_SHA_ENV = '${{needs.tag-guard.outputs.sha||github.sha}}';
+const EXPECTED_NOTIFY_SHA_ENV = "${{needs.tag-guard.outputs.sha||'unverified'}}";
 
 function normalizeExpr(value) {
   return typeof value === 'string' ? value.replace(/\s+/g, '') : '';
@@ -43,28 +43,499 @@ function stepHasReleaseTagEnv(step) {
   );
 }
 
-const FORBIDDEN_RUN_PATTERN = /\b(npm\s+(test|t|tst|run\s+test|run\s+lint|run\s+check:budgets|pack)|node\s+--test)\b/;
+const FORBIDDEN_NPM_SUBCOMMANDS = new Set(['test', 't', 'tst', 'pack']);
+const FORBIDDEN_NPM_RUN_SCRIPTS = new Set(['test', 'lint', 'check:budgets']);
+const NPM_RUN_SUBCOMMANDS = new Set(['run', 'run-script', 'rum', 'urn']);
 export const FORBIDDEN_NPM_OIDC_ENV_KEYS = ['NODE_AUTH_TOKEN', 'NPM_TOKEN', 'NPM_CONFIG__AUTHTOKEN'];
+
+function splitRunLines(runScript) {
+  if (typeof runScript !== 'string') return [];
+  const physicalLines = runScript.split(/\r?\n/);
+  const logicalLines = [];
+  let current = '';
+  let quote = null;
+  let atTokenStart = true;
+
+  for (const rawLine of physicalLines) {
+    if (quote === null && current === '' && rawLine.trim() === '') {
+      continue;
+    }
+    let lineOut = '';
+    let lineContinues = false;
+    for (let i = 0; i < rawLine.length; i++) {
+      const ch = rawLine[i];
+      if (quote === "'") {
+        lineOut += ch;
+        if (ch === "'") {
+          quote = null;
+          atTokenStart = false;
+        }
+        continue;
+      }
+      if (quote === '"') {
+        if (ch === '\\') {
+          if (i + 1 === rawLine.length) {
+            lineContinues = true;
+            break;
+          }
+          lineOut += ch + rawLine[i + 1];
+          i++;
+          continue;
+        }
+        lineOut += ch;
+        if (ch === '"') {
+          quote = null;
+          atTokenStart = false;
+        }
+        continue;
+      }
+      if (ch === '\\') {
+        if (i + 1 === rawLine.length) {
+          lineContinues = true;
+          break;
+        }
+        lineOut += ch + rawLine[i + 1];
+        i++;
+        atTokenStart = false;
+        continue;
+      }
+      if (ch === "'" || ch === '"') {
+        quote = ch;
+        lineOut += ch;
+        atTokenStart = false;
+        continue;
+      }
+      if (ch === '#' && atTokenStart) {
+        lineContinues = false;
+        break;
+      }
+      lineOut += ch;
+      atTokenStart =
+        ch === ' ' ||
+        ch === '\t' ||
+        ch === ';' ||
+        ch === '(' ||
+        ch === ')' ||
+        ch === '&' ||
+        ch === '|' ||
+        ch === '`';
+    }
+    current += lineOut;
+    if (quote !== null) {
+      if (!lineContinues) {
+        current += '\n';
+      }
+      continue;
+    }
+    if (lineContinues) {
+      continue;
+    }
+    if (current.trim()) {
+      logicalLines.push(current);
+    }
+    current = '';
+    atTokenStart = true;
+  }
+  if (current.trim()) {
+    logicalLines.push(current);
+  }
+  return logicalLines;
+}
+
+const SHELL_PREFIX_KEYWORDS = new Set([
+  'if', 'then', 'else', 'elif', 'fi', 'do', 'done',
+  'while', 'until', 'time', 'command', 'exec', '!',
+  '{', '}',
+]);
+
+const NPM_BOOLEAN_FLAGS = new Set([
+  '-g', '--global', '-s', '--silent', '-q', '--quiet', '-d', '--dd', '--ddd',
+  '--verbose', '-v', '--version', '-h', '--help', '--json', '--parseable',
+  '-l', '--long', '--no-audit', '--audit', '--no-fund', '--fund',
+  '--ignore-scripts', '--no-ignore-scripts', '--progress', '--timing',
+  '--unicode', '--engine-strict', '--offline', '--prefer-offline',
+  '--prefer-online', '--workspaces', '--ws', '--include-workspace-root',
+  '--dry-run', '-f', '--force', '-S', '--save', '-D', '--save-dev', '-O',
+  '--save-optional', '-E', '--save-exact', '-B', '--save-bundle', '--no-save',
+  '--legacy-peer-deps', '--strict-peer-deps', '--provenance',
+  '--foreground-scripts', '--no-package-lock', '--package-lock', '--yes', '-y',
+  '--if-present', '--no',
+]);
+
+const NPM_OPTIONAL_VALUE_FLAGS = new Map([
+  ['--color', new Set(['always', 'true', 'false'])],
+]);
+
+const NPM_VALUE_FLAGS = new Set([
+  '-C', '--prefix', '--userconfig', '--globalconfig', '--cache', '--registry',
+  '--loglevel', '-L', '--location', '--scope', '--tag', '-w', '--workspace',
+  '--otp', '--fetch-retries', '--fetch-retry-mintimeout',
+  '--fetch-retry-maxtimeout', '--fetch-timeout', '--maxsockets', '--noproxy',
+  '--ca', '--cafile', '--cert', '--key', '--proxy', '--https-proxy',
+  '--local-address', '--before', '--min-release-age', '--script-shell',
+  '--shell', '--editor', '--viewer', '--browser', '--umask', '--call', '-c',
+  '--depth', '--omit', '--include', '--install-strategy', '--pack-destination',
+  '--sbom-format', '--sbom-type', '--audit-level', '--provenance-file',
+  '--access', '--auth-type', '--cpu', '--os', '--libc', '--node-options',
+]);
+
+const NPM_CI_SUBCOMMANDS = new Set([
+  'ci', 'clean-install', 'ic', 'install-clean', 'isntall-clean',
+  'cit', 'install-ci-test', 'clean-install-test', 'sit',
+]);
+
+const NPM_INSTALL_SUBCOMMANDS = new Set([
+  'install', 'i', 'add', 'install-test', 'it',
+  'in', 'ins', 'inst', 'insta', 'instal', 'isnt', 'isnta', 'isntal', 'isntall',
+]);
+
+const NPM_EXEC_SUBCOMMANDS = new Set([
+  'exec', 'rebuild', 'rb', 'x',
+]);
+
+const NPM_KNOWN_SUBCOMMANDS = new Set([
+  'access', 'add', 'adduser', 'audit', 'bugs', 'cache', 'ci', 'cit',
+  'clean-install', 'clean-install-test', 'completion', 'config', 'dedupe',
+  'deprecate', 'diff', 'dist-tag', 'docs', 'doctor', 'edit', 'exec', 'explain',
+  'explore', 'find-dupes', 'fund', 'get', 'help', 'help-search', 'hook', 'i',
+  'ic', 'in', 'init', 'ins', 'inst', 'insta', 'instal', 'install',
+  'install-ci-test', 'install-clean', 'install-test', 'isnt', 'isnta',
+  'isntal', 'isntall', 'isntall-clean', 'it', 'link', 'll', 'login', 'logout',
+  'ls', 'list', 'org', 'outdated', 'owner', 'pack', 'ping', 'pkg', 'prefix',
+  'profile', 'prune', 'publish', 'query', 'rb', 'rebuild', 'repo', 'restart',
+  'root', 'rum', 'run', 'run-script', 's', 'sbom', 'search', 'set', 'shrinkwrap',
+  'sit', 'star', 'stars', 'start', 'stop', 't', 'team', 'test', 'token',
+  'tst', 'un', 'uninstall', 'unpublish', 'unstar', 'up', 'update', 'urn', 'v',
+  'version', 'view', 'whoami', 'x',
+  ...FORBIDDEN_NPM_SUBCOMMANDS,
+  ...NPM_RUN_SUBCOMMANDS,
+  ...NPM_CI_SUBCOMMANDS,
+  ...NPM_INSTALL_SUBCOMMANDS,
+  ...NPM_EXEC_SUBCOMMANDS,
+]);
+
+function tokenizeShellSegments(line) {
+  const segments = [];
+  let tokens = [];
+  let current = '';
+  let hasToken = false;
+  let quote = null;
+  let lastUnquotedRedir = false;
+
+  const pushToken = () => {
+    if (hasToken) {
+      tokens.push(current);
+      current = '';
+      hasToken = false;
+    }
+  };
+  const pushSegment = () => {
+    pushToken();
+    if (tokens.length > 0) {
+      segments.push(tokens);
+      tokens = [];
+    }
+  };
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote === "'") {
+      if (ch === "'") {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '\\' && i + 1 < line.length) {
+        current += line[i + 1];
+        i++;
+      } else if (ch === '"') {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      hasToken = true;
+      lastUnquotedRedir = false;
+      continue;
+    }
+    if (ch === '\\' && i + 1 < line.length) {
+      current += line[i + 1];
+      i++;
+      hasToken = true;
+      lastUnquotedRedir = false;
+      continue;
+    }
+    if (ch === '#' && !hasToken) {
+      break;
+    }
+    if (ch === ' ' || ch === '\t') {
+      pushToken();
+      lastUnquotedRedir = false;
+      continue;
+    }
+    if (ch === ';' || ch === '(' || ch === ')' || ch === '`') {
+      pushSegment();
+      lastUnquotedRedir = false;
+      continue;
+    }
+    if (ch === '&' || ch === '|') {
+      if (ch === '&' && (lastUnquotedRedir || (!hasToken && line[i + 1] === '>'))) {
+        current += ch;
+        hasToken = true;
+        lastUnquotedRedir = false;
+        continue;
+      }
+      pushSegment();
+      lastUnquotedRedir = false;
+      if (line[i + 1] === ch) {
+        i++;
+      }
+      continue;
+    }
+    lastUnquotedRedir = ch === '>' || ch === '<';
+    current += ch;
+    hasToken = true;
+  }
+  pushSegment();
+  return segments;
+}
+
+const WRAPPER_VALUE_FLAGS = {
+  env: new Set(['-u', '--unset', '-C', '--chdir', '-S', '--split-string']),
+  exec: new Set(['-a']),
+};
+const BARE_REDIRECTION_RE = /^(?:(?:\d+)?(?:<<-|<<|>>|<>|[<>]&?)|&>>?)$/;
+const ATTACHED_REDIRECTION_RE = /^(?:(?:\d+)?[<>]|&>)/;
+
+function resolveSegmentCommandIndex(seg) {
+  let idx = 0;
+  while (idx < seg.length) {
+    const tok = seg[idx];
+    if (SHELL_PREFIX_KEYWORDS.has(tok) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tok)) {
+      if (tok === 'command' || tok === 'exec' || tok === 'time') {
+        const valueFlags = WRAPPER_VALUE_FLAGS[tok];
+        idx++;
+        while (idx < seg.length) {
+          const opt = seg[idx];
+          if (opt === '--') {
+            idx++;
+            break;
+          }
+          if (tok === 'command' && /^-[pVv]*[Vv][pVv]*$/.test(opt)) {
+            return seg.length;
+          }
+          if (valueFlags && valueFlags.has(opt)) {
+            idx += 2;
+            continue;
+          }
+          if (opt.startsWith('-') && opt.length > 1) {
+            idx++;
+            continue;
+          }
+          break;
+        }
+        continue;
+      }
+      idx++;
+      continue;
+    }
+    if (path.posix.basename(tok) === 'env') {
+      idx++;
+      while (idx < seg.length) {
+        const opt = seg[idx];
+        if (opt === '--') {
+          idx++;
+          break;
+        }
+        if (WRAPPER_VALUE_FLAGS.env.has(opt)) {
+          idx += 2;
+          continue;
+        }
+        if (opt.startsWith('-') && opt.length > 1) {
+          idx++;
+          continue;
+        }
+        break;
+      }
+      continue;
+    }
+    if (BARE_REDIRECTION_RE.test(tok)) {
+      idx += 2;
+      continue;
+    }
+    if (ATTACHED_REDIRECTION_RE.test(tok)) {
+      idx++;
+      continue;
+    }
+    break;
+  }
+  return idx;
+}
+
+function findFirstPositional(args, startIndex = 0, { consumeUnknownFlagValue = true } = {}) {
+  for (let a = startIndex; a < args.length; a++) {
+    const arg = args[a];
+    if (arg === '--') {
+      if (a + 1 < args.length) {
+        return { value: args[a + 1], index: a + 1 };
+      }
+      return { value: null, index: args.length };
+    }
+    if (arg.startsWith('-') && arg.length > 1) {
+      if (arg.includes('=')) {
+        continue;
+      }
+      if (NPM_BOOLEAN_FLAGS.has(arg) || arg.startsWith('--no-')) {
+        if (args[a + 1] === 'true' || args[a + 1] === 'false') {
+          a++;
+        }
+        continue;
+      }
+      if (NPM_OPTIONAL_VALUE_FLAGS.has(arg)) {
+        const next = args[a + 1];
+        if (next && NPM_OPTIONAL_VALUE_FLAGS.get(arg).has(next) && !NPM_KNOWN_SUBCOMMANDS.has(next)) {
+          a++;
+        }
+        continue;
+      }
+      if (NPM_VALUE_FLAGS.has(arg)) {
+        a++;
+        continue;
+      }
+      if (consumeUnknownFlagValue) {
+        const next = args[a + 1];
+        if (next && !next.startsWith('-') && !NPM_KNOWN_SUBCOMMANDS.has(next)) {
+          a++;
+        }
+      }
+      continue;
+    }
+    return { value: arg, index: a };
+  }
+  return { value: null, index: args.length };
+}
+
+function extractNpmInvocations(line) {
+  const invocations = [];
+  for (const seg of tokenizeShellSegments(line)) {
+    const idx = resolveSegmentCommandIndex(seg);
+    if (idx >= seg.length) continue;
+    const cmd = seg[idx];
+    const baseCmd = path.posix.basename(cmd);
+    if (baseCmd === 'npx') {
+      invocations.push({ command: 'npx', subcommand: null, script: null, args: seg.slice(idx + 1) });
+      continue;
+    }
+    if (baseCmd !== 'npm') continue;
+
+    const args = seg.slice(idx + 1);
+    const { value: subcommand, index: subIdx } = findFirstPositional(args, 0);
+    let script = null;
+    if (NPM_RUN_SUBCOMMANDS.has(subcommand) && subIdx < args.length) {
+      script = findFirstPositional(args, subIdx + 1, { consumeUnknownFlagValue: false }).value;
+    }
+    invocations.push({ command: 'npm', subcommand, script, args });
+  }
+  return invocations;
+}
+
+function hasEffectiveIgnoreScripts(args) {
+  let ignoreScripts = false;
+  for (let a = 0; a < args.length; a++) {
+    const arg = args[a];
+    if (arg === '--') {
+      break;
+    }
+    if (arg === '--ignore-scripts') {
+      if (args[a + 1] === 'false') {
+        ignoreScripts = false;
+        a++;
+      } else if (args[a + 1] === 'true') {
+        ignoreScripts = true;
+        a++;
+      } else {
+        ignoreScripts = true;
+      }
+      continue;
+    }
+    if (arg === '--ignore-scripts=true') {
+      ignoreScripts = true;
+      continue;
+    }
+    if (arg === '--no-ignore-scripts') {
+      ignoreScripts = false;
+      if (args[a + 1] === 'true' || args[a + 1] === 'false') {
+        a++;
+      }
+      continue;
+    }
+    if (arg.startsWith('--ignore-scripts=')) {
+      ignoreScripts = false;
+      continue;
+    }
+    if (NPM_BOOLEAN_FLAGS.has(arg) || arg.startsWith('--no-')) {
+      if (args[a + 1] === 'true' || args[a + 1] === 'false') {
+        a++;
+      }
+      continue;
+    }
+    if (NPM_OPTIONAL_VALUE_FLAGS.has(arg)) {
+      const next = args[a + 1];
+      if (next && NPM_OPTIONAL_VALUE_FLAGS.get(arg).has(next) && !NPM_KNOWN_SUBCOMMANDS.has(next)) {
+        a++;
+      }
+      continue;
+    }
+    if (NPM_VALUE_FLAGS.has(arg)) {
+      a++;
+    }
+  }
+  return ignoreScripts;
+}
 
 function checkNpmCiIgnoreScripts(step, stepLabel, permDesc, errors) {
   if (!step || typeof step !== 'object' || typeof step.run !== 'string') return;
-  for (const rawLine of step.run.split(/\r?\n/)) {
+  for (const rawLine of splitRunLines(step.run)) {
     const line = rawLine.trim();
     if (!line || line.startsWith('#')) continue;
-    if (/\bnpm\s+ci\b/.test(line) && !/(?:^|\s)--ignore-scripts(?=\s|$)/.test(line)) {
-      errors.push(
-        `${stepLabel} must pass '--ignore-scripts' to 'npm ci' so dependency lifecycle scripts cannot execute with ${permDesc}.`
-      );
+    for (const inv of extractNpmInvocations(line)) {
+      if (
+        inv.command === 'npm' &&
+        NPM_CI_SUBCOMMANDS.has(inv.subcommand) &&
+        !hasEffectiveIgnoreScripts(inv.args)
+      ) {
+        errors.push(
+          `${stepLabel} must pass '--ignore-scripts' to 'npm ci' so dependency lifecycle scripts cannot execute with ${permDesc}.`
+        );
+      }
     }
   }
 }
 
 function checkForbiddenEnvBindings(envObj, forbiddenKeys, contextLabel, errors) {
   if (!envObj || typeof envObj !== 'object' || Array.isArray(envObj)) return;
-  const upperForbidden = new Set(forbiddenKeys.map((k) => k.toUpperCase()));
+  const upperForbidden = forbiddenKeys.map((k) => k.toUpperCase());
+  const upperForbiddenSet = new Set(upperForbidden);
   for (const key of Object.keys(envObj)) {
-    if (upperForbidden.has(key.toUpperCase()) || /^NPM_CONFIG_.*_AUTHTOKEN$/i.test(key)) {
+    if (upperForbiddenSet.has(key.toUpperCase()) || /^NPM_CONFIG_.*_AUTHTOKEN$/i.test(key)) {
       errors.push(`${contextLabel} must not bind forbidden env '${key}' (tokenless OIDC required).`);
+      continue;
+    }
+    const rawVal = envObj[key];
+    if (rawVal === undefined || rawVal === null) continue;
+    const valStr = String(rawVal);
+    const upperVal = valStr.toUpperCase();
+    const matchedForbidden = upperForbidden.find((fk) => upperVal.includes(fk));
+    if (matchedForbidden || /NPM_CONFIG_[^\s]*_AUTHTOKEN|_authToken/i.test(valStr)) {
+      errors.push(
+        `${contextLabel} env '${key}' must not reference forbidden token '${matchedForbidden || 'NPM_CONFIG_*_AUTHTOKEN'}' in value (tokenless OIDC required).`
+      );
     }
   }
 }
@@ -179,21 +650,26 @@ function auditPublishNpmOidcContract(file, doc, pubNpm, errors) {
           `${stepLabel} must not reference _authToken in run script (CLI flags, npm config, or .npmrc writes forbidden).`
         );
       }
-      if (/\bnpm\s+(?:install|i|add)\b/.test(step.run)) {
-        errors.push(
-          `${stepLabel} must not run ad-hoc 'npm install' (use 'npm ci --ignore-scripts' and Node >=24.5.0 bundled npm).`
-        );
-      }
       if (!(perms && typeof perms === 'object' && !Array.isArray(perms) && perms['id-token'] === 'write')) {
         checkNpmCiIgnoreScripts(step, stepLabel, 'id-token: write', errors);
       }
-      for (const rawLine of step.run.split(/\r?\n/)) {
+      for (const rawLine of splitRunLines(step.run)) {
         const line = rawLine.trim();
         if (!line || line.startsWith('#')) continue;
-        if (/\b(?:npx|npm\s+(?:exec|rebuild))\b/.test(line)) {
-          errors.push(
-            `${stepLabel} must not run '${line}' (dependency script execution forbidden in OIDC publish-npm job).`
-          );
+        for (const inv of extractNpmInvocations(line)) {
+          if (inv.command === 'npm' && NPM_INSTALL_SUBCOMMANDS.has(inv.subcommand)) {
+            errors.push(
+              `${stepLabel} must not run ad-hoc 'npm install' (use 'npm ci --ignore-scripts' and Node >=24.5.0 bundled npm).`
+            );
+          }
+          if (
+            inv.command === 'npx' ||
+            (inv.command === 'npm' && NPM_EXEC_SUBCOMMANDS.has(inv.subcommand))
+          ) {
+            errors.push(
+              `${stepLabel} must not run '${line}' (dependency script execution forbidden in OIDC publish-npm job).`
+            );
+          }
         }
       }
     }
@@ -217,7 +693,12 @@ export function auditZizmorConfig(zizmorRaw, releaseRaw, errors = []) {
     return errors;
   }
 
-  const trustedIgnore = zizmorDoc?.rules?.['use-trusted-publishing']?.ignore;
+  const trustedRule = zizmorDoc?.rules?.['use-trusted-publishing'];
+  if (trustedRule?.disable === true) {
+    errors.push('.github/zizmor.yml rules.use-trusted-publishing.disable must not be true.');
+  }
+
+  const trustedIgnore = trustedRule?.ignore;
   if (!Array.isArray(trustedIgnore)) {
     errors.push('.github/zizmor.yml must define rules.use-trusted-publishing.ignore array.');
     return errors;
@@ -268,7 +749,12 @@ export function auditZizmorConfig(zizmorRaw, releaseRaw, errors = []) {
     );
   }
 
-  const selfRepoIgnore = zizmorDoc?.rules?.['self-repository']?.ignore;
+  const selfRepoRule = zizmorDoc?.rules?.['self-repository'];
+  if (selfRepoRule?.disable === true) {
+    errors.push('.github/zizmor.yml rules.self-repository.disable must not be true.');
+  }
+
+  const selfRepoIgnore = selfRepoRule?.ignore;
   const expectedSelfRepoIgnore = ['pages.yml', 'release.yml'];
   if (
     !Array.isArray(selfRepoIgnore) ||
@@ -519,20 +1005,41 @@ export function auditWorkflows(rootDir = ROOT, options = {}) {
             errors.push(`${file} step '${step.name || 'unnamed'}' contains unescaped \${{ ... }} expression inside 'run:' script block (potential script injection). Pass values via 'env:' instead.`);
           }
 
-          for (const line of runScript.split(/\r?\n/)) {
+          for (const line of splitRunLines(runScript)) {
             const trimmedLine = line.trim();
             if (!trimmedLine || trimmedLine.startsWith('#')) continue;
 
-            if (FORBIDDEN_RUN_PATTERN.test(trimmedLine)) {
-              errors.push(`${file} invokes forbidden verification command in 'run:': '${trimmedLine}'`);
+            let flaggedForbiddenRun = false;
+            for (const seg of tokenizeShellSegments(trimmedLine)) {
+              const cmdIdx = resolveSegmentCommandIndex(seg);
+              if (cmdIdx < seg.length && path.posix.basename(seg[cmdIdx]) === 'node') {
+                const nodeArgs = seg.slice(cmdIdx + 1);
+                const ddIdx = nodeArgs.indexOf('--');
+                const flags = ddIdx === -1 ? nodeArgs : nodeArgs.slice(0, ddIdx);
+                if (flags.includes('--test')) {
+                  flaggedForbiddenRun = true;
+                  break;
+                }
+              }
             }
 
-            const npmRunMatch = trimmedLine.match(/\bnpm\s+run\s+([a-zA-Z0-9:_-]+)/);
-            if (npmRunMatch) {
-              const npmScript = npmRunMatch[1];
-              if (!(npmScript === 'build' && (file === 'pages.yml' || file === 'release.yml'))) {
-                errors.push(`${file} invokes unapproved 'npm run ${npmScript}' in 'run:' (only artifact 'npm run build' in pages.yml/release.yml is allowed)`);
+            for (const inv of extractNpmInvocations(trimmedLine)) {
+              if (inv.command !== 'npm') continue;
+              if (FORBIDDEN_NPM_SUBCOMMANDS.has(inv.subcommand)) {
+                flaggedForbiddenRun = true;
               }
+              if (NPM_RUN_SUBCOMMANDS.has(inv.subcommand) && inv.script) {
+                if (FORBIDDEN_NPM_RUN_SCRIPTS.has(inv.script)) {
+                  flaggedForbiddenRun = true;
+                }
+                if (!(inv.script === 'build' && (file === 'pages.yml' || file === 'release.yml'))) {
+                  errors.push(`${file} invokes unapproved 'npm run ${inv.script}' in 'run:' (only artifact 'npm run build' in pages.yml/release.yml is allowed)`);
+                }
+              }
+            }
+
+            if (flaggedForbiddenRun) {
+              errors.push(`${file} invokes forbidden verification command in 'run:': '${trimmedLine}'`);
             }
 
             if (file === 'ci.yml' && /pwsh\b.*scripts\/ci-local\.ps1/.test(trimmedLine)) {
@@ -808,7 +1315,7 @@ export function auditWorkflows(rootDir = ROOT, options = {}) {
             errors.push('release.yml notify job must pass --arg tag "$TAG_NAME" to jq.');
           }
           if (normalizeExpr(notifyTagStep.env?.SHA) !== EXPECTED_NOTIFY_SHA_ENV) {
-            errors.push("release.yml notify job must pass 'SHA: ${{ needs.tag-guard.outputs.sha || github.sha }}'.");
+            errors.push("release.yml notify job must pass 'SHA: ${{ needs.tag-guard.outputs.sha || 'unverified' }}'.");
           }
         }
       }
