@@ -2581,21 +2581,71 @@ jobs:
       );
     }
 
-    withTempWorkflows(
-      {
-        "release.yml": baseReleaseYml.replaceAll(
-          "run: npm ci --ignore-scripts",
-          "run: npm --prefix /tmp ci --ignore-scripts"
-        ),
-      },
-      (tempRoot) => {
-        assert.deepEqual(
-          auditWorkflows(tempRoot),
-          [],
-          "Must allow flag-first 'npm --prefix /tmp ci --ignore-scripts'"
-        );
-      }
-    );
+    for (const bypassCi of [
+      "|\n          echo ok # comment \\\n          npm ci",
+      "|\n          echo ok \\\n          # comment \\\n          npm ci",
+      "npm --progress ci",
+      "npm --color ci",
+      "npm --color always ci",
+      "npm --timing ci",
+      "npm --unicode ci",
+      "npm --fund ci",
+      "npm --engine-strict ci",
+      "npm ci --ignore-scripts --no-ignore-scripts",
+      "npm ci --ignore-scripts --ignore-scripts=false",
+      "npm ci -- --ignore-scripts",
+      "npm ci --prefix --ignore-scripts",
+      "npm clean-install",
+      "npm ic",
+      "npm cit",
+      "npm install-ci-test",
+      "|\n          { npm ci; }",
+    ]) {
+      withTempWorkflows(
+        {
+          "release.yml": baseReleaseYml.replaceAll(
+            "run: npm ci --ignore-scripts",
+            `run: ${bypassCi}`
+          ),
+        },
+        (tempRoot) => {
+          const errs = auditWorkflows(tempRoot);
+          for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+            assert.ok(
+              errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+              `Must reject ${privJob} bypass '${bypassCi}' without effective --ignore-scripts`
+            );
+          }
+        }
+      );
+    }
+
+    for (const validCi of [
+      "npm --prefix /tmp ci --ignore-scripts",
+      "npm --color ci --ignore-scripts",
+      "npm --color always ci --ignore-scripts",
+      "npm --no-ignore-scripts ci --ignore-scripts",
+      "npm --prefix ${TMPDIR} ci --ignore-scripts",
+      "|\n          { npm ci --ignore-scripts; }",
+      '|\n          echo "ok # not comment" \\\n          && npm ci --ignore-scripts',
+      "|\n          echo 'ok \\\n          ' # comment \\\n          npm ci --ignore-scripts",
+    ]) {
+      withTempWorkflows(
+        {
+          "release.yml": baseReleaseYml.replaceAll(
+            "run: npm ci --ignore-scripts",
+            `run: ${validCi}`
+          ),
+        },
+        (tempRoot) => {
+          assert.deepEqual(
+            auditWorkflows(tempRoot),
+            [],
+            `Must allow '${validCi}'`
+          );
+        }
+      );
+    }
 
     // 6n. F-16: notify SHA fallback must use 'unverified' (not github.sha) and preserve full "unverified" in jq embed
     withTempWorkflows(
@@ -3004,6 +3054,46 @@ ${publishNpmBlock}  publish-gpr:
             'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --prefix /tmp rebuild\n          npm publish --provenance --access public --tag "$DIST_TAG"',
         },
         expected: "must not run 'npm --prefix /tmp rebuild'",
+      },
+      {
+        name: "inline comment trailing backslash before npm install in publish-npm (R2-F1)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          echo ok # comment \\\n          npm install evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "npm --fund install evil-pkg boolean flag bypass in publish-npm (R2-F2)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --fund install evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "npm --timing exec evil-pkg boolean flag bypass in publish-npm (R2-F2)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --timing exec evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run 'npm --timing exec evil-pkg'",
+      },
+      {
+        name: "npm rb alias for rebuild in publish-npm (R2-F3)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm rb\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run 'npm rb'",
+      },
+      {
+        name: "brace group { npm install evil-pkg; } in publish-npm (R2-F4)",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          { npm install evil-pkg; }\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
       },
       {
         name: "non-secrets scoped registry npm_config_//registry.npmjs.org/:_authToken in step.env value",

@@ -51,22 +51,90 @@ function splitRunLines(runScript) {
   const physicalLines = runScript.split(/\r?\n/);
   const logicalLines = [];
   let current = '';
-  let continuing = false;
+  let quote = null;
+  let atTokenStart = true;
+
   for (const rawLine of physicalLines) {
-    if (!continuing && rawLine.trim().startsWith('#')) {
+    if (quote === null && current === '' && rawLine.trim() === '') {
       continue;
     }
-    current += rawLine;
-    if (/(?:^|[^\\])(?:\\\\)*\\$/.test(current)) {
-      current = current.slice(0, -1);
-      continuing = true;
-    } else {
-      logicalLines.push(current);
-      current = '';
-      continuing = false;
+    let lineOut = '';
+    let lineContinues = false;
+    for (let i = 0; i < rawLine.length; i++) {
+      const ch = rawLine[i];
+      if (quote === "'") {
+        lineOut += ch;
+        if (ch === "'") {
+          quote = null;
+          atTokenStart = false;
+        }
+        continue;
+      }
+      if (quote === '"') {
+        if (ch === '\\') {
+          if (i + 1 === rawLine.length) {
+            lineContinues = true;
+            break;
+          }
+          lineOut += ch + rawLine[i + 1];
+          i++;
+          continue;
+        }
+        lineOut += ch;
+        if (ch === '"') {
+          quote = null;
+          atTokenStart = false;
+        }
+        continue;
+      }
+      if (ch === '\\') {
+        if (i + 1 === rawLine.length) {
+          lineContinues = true;
+          break;
+        }
+        lineOut += ch + rawLine[i + 1];
+        i++;
+        atTokenStart = false;
+        continue;
+      }
+      if (ch === "'" || ch === '"') {
+        quote = ch;
+        lineOut += ch;
+        atTokenStart = false;
+        continue;
+      }
+      if (ch === '#' && atTokenStart) {
+        lineContinues = false;
+        break;
+      }
+      lineOut += ch;
+      atTokenStart =
+        ch === ' ' ||
+        ch === '\t' ||
+        ch === ';' ||
+        ch === '(' ||
+        ch === ')' ||
+        ch === '&' ||
+        ch === '|' ||
+        ch === '`';
     }
+    current += lineOut;
+    if (quote !== null) {
+      if (!lineContinues) {
+        current += '\n';
+      }
+      continue;
+    }
+    if (lineContinues) {
+      continue;
+    }
+    if (current.trim()) {
+      logicalLines.push(current);
+    }
+    current = '';
+    atTokenStart = true;
   }
-  if (continuing || current) {
+  if (current.trim()) {
     logicalLines.push(current);
   }
   return logicalLines;
@@ -75,45 +143,68 @@ function splitRunLines(runScript) {
 const SHELL_PREFIX_KEYWORDS = new Set([
   'if', 'then', 'else', 'elif', 'fi', 'do', 'done',
   'while', 'until', 'time', 'command', 'exec', '!',
+  '{', '}',
 ]);
 
 const NPM_BOOLEAN_FLAGS = new Set([
   '-g', '--global', '-s', '--silent', '-q', '--quiet', '-d', '--dd', '--ddd',
   '--verbose', '-v', '--version', '-h', '--help', '--json', '--parseable',
-  '-l', '--long', '--no-audit', '--audit', '--no-fund', '--ignore-scripts',
-  '--offline', '--prefer-offline', '--prefer-online', '--workspaces', '--ws',
-  '--include-workspace-root', '--dry-run', '-f', '--force', '-S', '--save',
-  '-D', '--save-dev', '-O', '--save-optional', '-E', '--save-exact',
-  '-B', '--save-bundle', '--no-save', '--legacy-peer-deps', '--strict-peer-deps',
-  '--provenance', '--foreground-scripts', '--no-package-lock', '--package-lock',
-  '--yes', '-y', '--no',
+  '-l', '--long', '--no-audit', '--audit', '--no-fund', '--fund',
+  '--ignore-scripts', '--no-ignore-scripts', '--progress', '--timing',
+  '--unicode', '--engine-strict', '--offline', '--prefer-offline',
+  '--prefer-online', '--workspaces', '--ws', '--include-workspace-root',
+  '--dry-run', '-f', '--force', '-S', '--save', '-D', '--save-dev', '-O',
+  '--save-optional', '-E', '--save-exact', '-B', '--save-bundle', '--no-save',
+  '--legacy-peer-deps', '--strict-peer-deps', '--provenance',
+  '--foreground-scripts', '--no-package-lock', '--package-lock', '--yes', '-y',
+  '--no',
+]);
+
+const NPM_OPTIONAL_VALUE_FLAGS = new Map([
+  ['--color', new Set(['always', 'true', 'false'])],
 ]);
 
 const NPM_VALUE_FLAGS = new Set([
   '-C', '--prefix', '--userconfig', '--globalconfig', '--cache', '--registry',
-  '--loglevel', '--location', '--scope', '--tag', '-w', '--workspace', '--otp',
-  '--color', '--progress', '--timing', '--unicode', '--fetch-retries',
-  '--fetch-retry-mintimeout', '--fetch-retry-maxtimeout', '--fetch-timeout',
-  '--maxsockets', '--noproxy', '--ca', '--cafile', '--cert', '--key',
-  '--proxy', '--https-proxy', '--local-address', '--before', '--min-release-age',
-  '--script-shell', '--shell', '--editor', '--viewer', '--browser', '--umask',
-  '--call', '-c', '--depth', '--omit', '--include', '--install-strategy',
-  '--pack-destination', '--sbom-format', '--sbom-type', '--audit-level',
-  '--fund', '--provenance-file', '--access', '--auth-type', '--cpu', '--os',
-  '--libc', '--engine-strict', '--node-options',
+  '--loglevel', '-L', '--location', '--scope', '--tag', '-w', '--workspace',
+  '--otp', '--fetch-retries', '--fetch-retry-mintimeout',
+  '--fetch-retry-maxtimeout', '--fetch-timeout', '--maxsockets', '--noproxy',
+  '--ca', '--cafile', '--cert', '--key', '--proxy', '--https-proxy',
+  '--local-address', '--before', '--min-release-age', '--script-shell',
+  '--shell', '--editor', '--viewer', '--browser', '--umask', '--call', '-c',
+  '--depth', '--omit', '--include', '--install-strategy', '--pack-destination',
+  '--sbom-format', '--sbom-type', '--audit-level', '--provenance-file',
+  '--access', '--auth-type', '--cpu', '--os', '--libc', '--node-options',
+]);
+
+const NPM_CI_SUBCOMMANDS = new Set([
+  'ci', 'clean-install', 'ic', 'install-clean', 'isntall-clean',
+  'cit', 'install-ci-test', 'clean-install-test', 'sit',
+]);
+
+const NPM_INSTALL_SUBCOMMANDS = new Set([
+  'install', 'i', 'add', 'install-test', 'it',
+  'in', 'ins', 'inst', 'insta', 'instal', 'isnt', 'isnta', 'isntal', 'isntall',
+]);
+
+const NPM_EXEC_SUBCOMMANDS = new Set([
+  'exec', 'rebuild', 'rb', 'x',
 ]);
 
 const NPM_KNOWN_SUBCOMMANDS = new Set([
-  'access', 'add', 'adduser', 'audit', 'bugs', 'cache', 'ci', 'completion',
-  'config', 'dedupe', 'deprecate', 'diff', 'dist-tag', 'docs', 'doctor',
-  'edit', 'exec', 'explain', 'explore', 'find-dupes', 'fund', 'get', 'help',
-  'help-search', 'hook', 'i', 'init', 'install', 'install-ci-test', 'install-test',
-  'link', 'll', 'login', 'logout', 'ls', 'list', 'org', 'outdated', 'owner',
-  'pack', 'ping', 'pkg', 'prefix', 'profile', 'prune', 'publish', 'query',
-  'rb', 'rebuild', 'repo', 'restart', 'root', 'run', 'run-script', 's',
-  'sbom', 'search', 'set', 'shrinkwrap', 'star', 'stars', 'start', 'stop',
-  't', 'team', 'test', 'token', 'tst', 'un', 'uninstall', 'unpublish',
-  'unstar', 'up', 'update', 'v', 'version', 'view', 'whoami', 'x',
+  'access', 'add', 'adduser', 'audit', 'bugs', 'cache', 'ci', 'cit',
+  'clean-install', 'clean-install-test', 'completion', 'config', 'dedupe',
+  'deprecate', 'diff', 'dist-tag', 'docs', 'doctor', 'edit', 'exec', 'explain',
+  'explore', 'find-dupes', 'fund', 'get', 'help', 'help-search', 'hook', 'i',
+  'ic', 'in', 'init', 'ins', 'inst', 'insta', 'instal', 'install',
+  'install-ci-test', 'install-clean', 'install-test', 'isnt', 'isnta',
+  'isntal', 'isntall', 'isntall-clean', 'it', 'link', 'll', 'login', 'logout',
+  'ls', 'list', 'org', 'outdated', 'owner', 'pack', 'ping', 'pkg', 'prefix',
+  'profile', 'prune', 'publish', 'query', 'rb', 'rebuild', 'repo', 'restart',
+  'root', 'run', 'run-script', 's', 'sbom', 'search', 'set', 'shrinkwrap',
+  'sit', 'star', 'stars', 'start', 'stop', 't', 'team', 'test', 'token',
+  'tst', 'un', 'uninstall', 'unpublish', 'unstar', 'up', 'update', 'v',
+  'version', 'view', 'whoami', 'x',
 ]);
 
 function tokenizeShellSegments(line) {
@@ -230,11 +321,18 @@ function extractNpmInvocations(line) {
         if (arg.includes('=')) {
           continue;
         }
-        if (NPM_VALUE_FLAGS.has(arg)) {
-          a++;
+        if (NPM_BOOLEAN_FLAGS.has(arg) || arg.startsWith('--no-')) {
           continue;
         }
-        if (NPM_BOOLEAN_FLAGS.has(arg)) {
+        if (NPM_OPTIONAL_VALUE_FLAGS.has(arg)) {
+          const next = args[a + 1];
+          if (next && NPM_OPTIONAL_VALUE_FLAGS.get(arg).has(next) && !NPM_KNOWN_SUBCOMMANDS.has(next)) {
+            a++;
+          }
+          continue;
+        }
+        if (NPM_VALUE_FLAGS.has(arg)) {
+          a++;
           continue;
         }
         const next = args[a + 1];
@@ -251,6 +349,38 @@ function extractNpmInvocations(line) {
   return invocations;
 }
 
+function hasEffectiveIgnoreScripts(args) {
+  let ignoreScripts = false;
+  for (let a = 0; a < args.length; a++) {
+    const arg = args[a];
+    if (arg === '--') {
+      break;
+    }
+    if (arg === '--ignore-scripts' || arg === '--ignore-scripts=true') {
+      ignoreScripts = true;
+      continue;
+    }
+    if (arg === '--no-ignore-scripts' || arg.startsWith('--ignore-scripts=')) {
+      ignoreScripts = false;
+      continue;
+    }
+    if (NPM_BOOLEAN_FLAGS.has(arg) || arg.startsWith('--no-')) {
+      continue;
+    }
+    if (NPM_OPTIONAL_VALUE_FLAGS.has(arg)) {
+      const next = args[a + 1];
+      if (next && NPM_OPTIONAL_VALUE_FLAGS.get(arg).has(next) && !NPM_KNOWN_SUBCOMMANDS.has(next)) {
+        a++;
+      }
+      continue;
+    }
+    if (NPM_VALUE_FLAGS.has(arg)) {
+      a++;
+    }
+  }
+  return ignoreScripts;
+}
+
 function checkNpmCiIgnoreScripts(step, stepLabel, permDesc, errors) {
   if (!step || typeof step !== 'object' || typeof step.run !== 'string') return;
   for (const rawLine of splitRunLines(step.run)) {
@@ -259,8 +389,8 @@ function checkNpmCiIgnoreScripts(step, stepLabel, permDesc, errors) {
     for (const inv of extractNpmInvocations(line)) {
       if (
         inv.command === 'npm' &&
-        inv.subcommand === 'ci' &&
-        !inv.args.some((a) => a === '--ignore-scripts' || a === '--ignore-scripts=true')
+        NPM_CI_SUBCOMMANDS.has(inv.subcommand) &&
+        !hasEffectiveIgnoreScripts(inv.args)
       ) {
         errors.push(
           `${stepLabel} must pass '--ignore-scripts' to 'npm ci' so dependency lifecycle scripts cannot execute with ${permDesc}.`
@@ -409,14 +539,14 @@ function auditPublishNpmOidcContract(file, doc, pubNpm, errors) {
         const line = rawLine.trim();
         if (!line || line.startsWith('#')) continue;
         for (const inv of extractNpmInvocations(line)) {
-          if (inv.command === 'npm' && (inv.subcommand === 'install' || inv.subcommand === 'i' || inv.subcommand === 'add')) {
+          if (inv.command === 'npm' && NPM_INSTALL_SUBCOMMANDS.has(inv.subcommand)) {
             errors.push(
               `${stepLabel} must not run ad-hoc 'npm install' (use 'npm ci --ignore-scripts' and Node >=24.5.0 bundled npm).`
             );
           }
           if (
             inv.command === 'npx' ||
-            (inv.command === 'npm' && (inv.subcommand === 'exec' || inv.subcommand === 'rebuild' || inv.subcommand === 'x'))
+            (inv.command === 'npm' && NPM_EXEC_SUBCOMMANDS.has(inv.subcommand))
           ) {
             errors.push(
               `${stepLabel} must not run '${line}' (dependency script execution forbidden in OIDC publish-npm job).`
