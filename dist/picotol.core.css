@@ -608,6 +608,7 @@
     height: 1.5rem;
     accent-color: var(--pt-primary);
     cursor: pointer;
+    flex-shrink: 0;
     margin: -2px 0 0;
     margin-inline-end: .5rem;
   }

@@ -106,6 +106,7 @@
     "lint": "node tools/lint.mjs",
     "check:workflows": "node tools/check-workflows.mjs",
     "check:budgets": "node tools/check-budgets.mjs",
+    "verify:layout": "node tools/verify-layout.mjs",
     "check:types": "tsc -p tests/fixtures/tsc/tsconfig.bundler.json --noEmit && tsc -p tests/fixtures/tsc/tsconfig.node16.json --noEmit",
     "generate": "npm run sync:tokens && npm run build",
     "test": "npm run lint && npm run check:budgets && node --test",
