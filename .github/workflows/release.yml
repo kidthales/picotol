@@ -180,6 +180,14 @@ jobs:
             echo "Successfully published ${PKG_NAME}@${PKG_VER} to GitHub Packages under dist-tag '${DIST_TAG}'."
           fi
 
+  # Security boundary (accepted single-job design):
+  # `attach-assets` co-locates `npm run build` with `actions/attest` (`attestations: write`,
+  # `id-token: write`) and `gh release upload` (`contents: write`) intentionally, avoiding an
+  # intermediate `upload-artifact`/`download-artifact` hop before Sigstore signing.
+  # Compensating controls:
+  #   1. `npm ci --ignore-scripts` prevents lifecycle script execution during install.
+  #   2. 3 locked devDependencies (`package-lock.json`) governed by a 7-day release cooldown.
+  #   3. `git status --porcelain` verifies tracked-artifact bit-parity prior to `actions/attest`.
   attach-assets:
     name: Attach Release Asset Bundles
     needs: [tag-guard, verify]
