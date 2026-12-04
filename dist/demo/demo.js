@@ -112,6 +112,59 @@
     });
   });
 
+  // Roving tabindex & RTL-aware WAI-ARIA APG keyboard navigation for .pt-segmented[role="tablist"]
+  document.querySelectorAll('.pt-segmented[role="tablist"]').forEach((tablist) => {
+    const segTabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+    if (!segTabs.length) return;
+
+    function selectSegTab(nextTab) {
+      segTabs.forEach((t) => {
+        const active = t === nextTab;
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+        t.setAttribute('tabindex', active ? '0' : '-1');
+      });
+    }
+
+    const initialTab = segTabs.find((t) => t.getAttribute('aria-selected') === 'true') || segTabs[0];
+    selectSegTab(initialTab);
+
+    segTabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        selectSegTab(tab);
+      });
+    });
+
+    tablist.addEventListener('keydown', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const currentIdx = segTabs.indexOf(document.activeElement);
+      if (currentIdx === -1) return;
+
+      const isRtl = getComputedStyle(tablist).direction === 'rtl';
+      let nextIdx = -1;
+
+      if (e.key === 'ArrowRight') {
+        nextIdx = isRtl
+          ? (currentIdx - 1 + segTabs.length) % segTabs.length
+          : (currentIdx + 1) % segTabs.length;
+      } else if (e.key === 'ArrowLeft') {
+        nextIdx = isRtl
+          ? (currentIdx + 1) % segTabs.length
+          : (currentIdx - 1 + segTabs.length) % segTabs.length;
+      } else if (e.key === 'Home') {
+        nextIdx = 0;
+      } else if (e.key === 'End') {
+        nextIdx = segTabs.length - 1;
+      } else {
+        return;
+      }
+
+      e.preventDefault();
+      const nextTab = segTabs[nextIdx];
+      nextTab.focus();
+      nextTab.click();
+    });
+  });
+
   // Segmented time filter with 300ms zero-CLS skeleton loader pulse
   const timeFilter = document.getElementById('time-filter');
   const periodData = {
@@ -204,18 +257,40 @@
     });
   }
 
-  // Dynamic streaming telemetry ticker for tabular number badges
+  // Dynamic streaming telemetry ticker for tabular number badges (suppressed under prefers-reduced-motion: reduce)
   const liveIndicator = document.getElementById('live-indicator-count');
   const liveBadge = document.getElementById('live-badge-count');
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   if (liveIndicator && liveBadge) {
     let turn = 42;
     let tok = 1842;
-    setInterval(() => {
-      turn = (turn + 1) % 1000;
-      tok = 1800 + Math.floor(Math.sin(turn * 0.2) * 50) + Math.floor(Math.random() * 20);
-      liveIndicator.textContent = 'Turn #' + String(turn).padStart(3, '0');
-      liveBadge.textContent = tok.toLocaleString() + ' tok/s';
-    }, 1500);
+    let tickerInterval = null;
+
+    function startTicker() {
+      if (tickerInterval !== null || reducedMotionQuery.matches) return;
+      tickerInterval = setInterval(() => {
+        turn = (turn + 1) % 1000;
+        tok = 1800 + Math.floor(Math.sin(turn * 0.2) * 50) + Math.floor(Math.random() * 20);
+        liveIndicator.textContent = 'Turn #' + String(turn).padStart(3, '0');
+        liveBadge.textContent = tok.toLocaleString() + ' tok/s';
+      }, 1500);
+    }
+
+    function stopTicker() {
+      if (tickerInterval !== null) {
+        clearInterval(tickerInterval);
+        tickerInterval = null;
+      }
+    }
+
+    startTicker();
+    reducedMotionQuery.addEventListener('change', (e) => {
+      if (e.matches) {
+        stopTicker();
+      } else {
+        startTicker();
+      }
+    });
   }
 
   // Palette Explorer live search and click-to-copy
@@ -223,17 +298,69 @@
   const swatches = document.querySelectorAll('[data-swatch]');
   const emptyMsg = document.getElementById('palette-empty');
   const toast = document.getElementById('toast');
-  let toastTimeout;
+  const TOAST_DURATION_MS = 5000;
+  let toastTimeout = null;
+  let toastStart = 0;
+  let toastRemaining = TOAST_DURATION_MS;
+  let toastHovered = false;
+
+  function hideToast() {
+    if (!toast) return;
+    clearTimeout(toastTimeout);
+    toastTimeout = null;
+    toast.classList.remove('pt-show');
+  }
+
+  function scheduleToastDismiss(delay) {
+    clearTimeout(toastTimeout);
+    toastStart = Date.now();
+    toastRemaining = delay;
+    toastTimeout = setTimeout(hideToast, delay);
+  }
+
+  function pauseToast() {
+    if (!toast || !toast.classList.contains('pt-show') || toastTimeout === null) return;
+    clearTimeout(toastTimeout);
+    toastTimeout = null;
+    const elapsed = Date.now() - toastStart;
+    toastRemaining = Math.max(0, toastRemaining - elapsed);
+  }
+
+  function resumeToast() {
+    if (!toast || !toast.classList.contains('pt-show') || toastHovered) return;
+    scheduleToastDismiss(toastRemaining > 0 ? toastRemaining : TOAST_DURATION_MS);
+  }
 
   function showToast(msg) {
     if (!toast) return;
     toast.classList.add('pt-show');
     toast.textContent = msg;
-    clearTimeout(toastTimeout);
-    toastTimeout = setTimeout(() => {
-      toast.classList.remove('pt-show');
-    }, 2000);
+    toastRemaining = TOAST_DURATION_MS;
+    if (!toastHovered) {
+      scheduleToastDismiss(TOAST_DURATION_MS);
+    } else {
+      clearTimeout(toastTimeout);
+      toastTimeout = null;
+      toastStart = Date.now();
+    }
   }
+
+  if (toast) {
+    toast.addEventListener('mouseenter', () => {
+      toastHovered = true;
+      pauseToast();
+    });
+    toast.addEventListener('mouseleave', () => {
+      toastHovered = false;
+      resumeToast();
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && toast && toast.classList.contains('pt-show')) {
+      hideToast();
+    }
+  });
 
   if (paletteSearch) {
     paletteSearch.addEventListener('input', (e) => {

@@ -153,8 +153,19 @@
       inset-inline-end: 0;
     }
 
-    & :where(li, a, button, .pt-menu-item) {
+    & li {
       display: block;
+      margin: 0;
+      padding: 0;
+
+      &:not(:has(:where(a, button, .pt-menu-item))) {
+        padding: 0.375rem var(--pt-form-x);
+      }
+    }
+
+    & :where(a, button, .pt-menu-item) {
+      display: block;
+      width: 100%;
       margin: 0;
       padding: 0.375rem var(--pt-form-x);
       color: var(--pt-color);
@@ -662,11 +673,13 @@
       position: absolute;
       top: -2px;
       bottom: -2px;
+      inset-inline-start: 0;
       width: 2px;
       background-color: var(--pt-marker-color);
       border-radius: 1px;
       transform: translateX(-50%);
     }
+    &:dir(rtl)::before { transform: translateX(50%); }
 
     & :where(.pt-gauge-label, .pt-meter-label, [data-label]) {
       position: absolute;
@@ -690,11 +703,13 @@
     &:is([data-align="end"], .pt-meter-mark--end, .pt-gauge-marker--end) :where(.pt-gauge-label, .pt-meter-label, [data-label]),
     & > :is([data-align="end"], .pt-meter-mark--end, .pt-gauge-marker--end, .pt-meter-label--end, .pt-gauge-label--end) {
       transform: translateX(-100%);
+      &:dir(rtl) { transform: translateX(100%); }
     }
 
     &:is([data-align="center"], .pt-meter-mark--center, .pt-gauge-marker--center) :where(.pt-gauge-label, .pt-meter-label, [data-label]),
     & > :is([data-align="center"], .pt-meter-mark--center, .pt-gauge-marker--center, .pt-meter-label--center, .pt-gauge-label--center) {
       transform: translateX(-50%);
+      &:dir(rtl) { transform: translateX(50%); }
     }
 
     &:is(.pt-ok, [data-status="ok"]) { --pt-marker-color: var(--pt-status-ok-border); }
@@ -786,6 +801,9 @@
     :where(.pt-gauge-marker, .pt-meter-mark)::before {
       background-color: CanvasText;
     }
+    :where(.pt-toast) {
+      border: 1px solid CanvasText;
+    }
   }
 
   [type="range"] {
@@ -859,6 +877,9 @@
         font-size: 0.875rem;
         text-align: center;
         white-space: normal;
+        @media (forced-colors: active) {
+          border: 1px solid CanvasText;
+        }
       }
       &::after {
         content: "";
@@ -885,6 +906,9 @@
     font-weight: 600;
     line-height: 1;
     white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     vertical-align: middle;
     font-variant-numeric: tabular-nums;
 
@@ -976,20 +1000,28 @@
 
     &:is([data-status="idle"], [data-status="neutral"]) {
       background-color: var(--pt-muted-border);
+      --pt-dot-hc-bg: Canvas;
+      --pt-dot-hc-border: GrayText;
     }
 
     &:is(.pt-dot--ok, [data-status="ok"]) {
       background-color: var(--pt-status-ok-fg);
       box-shadow: 0 0 0 2px var(--pt-status-ok-bg);
+      --pt-dot-hc-bg: Highlight;
+      --pt-dot-hc-border: Highlight;
     }
     &:is(.pt-dot--warning, [data-status="warning"]) {
       background-color: var(--pt-status-warning-fg);
+      --pt-dot-hc-bg: Mark;
     }
     &:is(.pt-dot--critical, [data-status="critical"]) {
       background-color: var(--pt-status-critical-fg);
+      --pt-dot-hc-outline: 2px solid Highlight;
     }
     &:is(.pt-dot--info, [data-status="info"]) {
       background-color: var(--pt-status-info-fg);
+      --pt-dot-hc-bg: LinkText;
+      --pt-dot-hc-border: LinkText;
     }
     &:is(.pt-dot--pulse) {
       animation: pt-pulse 1.5s ease-in-out infinite;
@@ -1003,6 +1035,10 @@
 
     @media (forced-colors: active) {
       border: 1px solid CanvasText;
+      border-color: var(--pt-dot-hc-border, CanvasText);
+      background-color: var(--pt-dot-hc-bg, CanvasText);
+      outline: var(--pt-dot-hc-outline, none);
+      outline-offset: 1px;
     }
   }
 
@@ -1020,11 +1056,12 @@
     background-color: var(--pt-surface-subtle);
     color: var(--pt-color);
     white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     vertical-align: middle;
     user-select: all;
-    cursor: pointer;
     text-decoration: none;
-    transition: background-color var(--pt-transition), border-color var(--pt-transition);
 
     :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) &,
     :host([data-density="compact"]) &,
@@ -1033,6 +1070,18 @@
     :host(.pt-tight) & {
       padding-block: 1px;
     }
+
+    & > :where(svg, .pt-dot) {
+      margin: 0;
+    }
+  }
+
+  :where(.pt-copy-pill, :is(button, a, [role="button"]).pt-chip) {
+    min-height: max(24px, 1.5rem);
+    min-width: max(24px, 1.5rem);
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color var(--pt-transition), border-color var(--pt-transition);
 
     &:hover {
       background-color: var(--pt-surface);
@@ -1046,10 +1095,6 @@
 
     &:active {
       transform: translateY(1px);
-    }
-
-    & > :where(svg, .pt-dot) {
-      margin: 0;
     }
   }
 
@@ -1154,6 +1199,8 @@
     align-items: center;
     justify-content: center;
     aspect-ratio: 1 / 1;
+    min-width: max(24px, 1.5rem);
+    min-height: max(24px, 1.5rem);
     height: calc(1lh + 2 * var(--pt-form-y) + 2px);
     padding: 0;
     line-height: 1;

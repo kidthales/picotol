@@ -1,4 +1,4 @@
-/*! @kidthales/picotol v1.0.0-beta.1 | MIT | Paul Tol colours (BSD-3) | Pico CSS v2.1.1 (MIT) */
+/*! @kidthales/picotol v1.0.0-rc.1 | MIT | Paul Tol colours (BSD-3) | Pico CSS v2.1.1 (MIT) */
 @layer picotol.tokens, picotol.reset, picotol.base, picotol.components, picotol.utilities;
 @layer picotol.tokens {
   :root, :host, [data-accent="blue"], :host([data-accent="blue"]) {
@@ -191,13 +191,11 @@
   }
 
   @media print {
-    :host, :root {
+    :host, :root, [data-theme="dark"], :host([data-theme="dark"]) {
       color-scheme: light;
-      --pt-bg: #fff;
-      --pt-color: #000;
     }
 
-    :where(nav, dialog, .pt-skip-to-content) {
+    :where(nav, dialog, .pt-skip-to-content, .pt-toast) {
       display: none !important;
     }
 
@@ -608,6 +606,7 @@
     height: 1.5rem;
     accent-color: var(--pt-primary);
     cursor: pointer;
+    flex-shrink: 0;
     margin: -2px 0 0;
     margin-inline-end: .5rem;
   }
@@ -674,13 +673,18 @@
       margin-bottom: 0;
     }
 
-    &[aria-label="breadcrumb"] {
+    &[aria-label="breadcrumb" i] {
       justify-content: flex-start;
 
       & li:not(:last-child):after {
         content: ">" / "";
         color: var(--pt-muted-color);
         margin-inline-start: .75rem;
+      }
+
+      & li:not(:last-child):dir(rtl):after {
+        display: inline-block;
+        transform: scaleX(-1);
       }
     }
   }
@@ -857,7 +861,18 @@
       inset-inline: auto 0;
     }
 
-    & :where(li, a, button, .pt-menu-item) {
+    & li {
+      margin: 0;
+      padding: 0;
+      display: block;
+
+      &:not(:has(:where(a, button, .pt-menu-item))) {
+        padding: .375rem var(--pt-form-x);
+      }
+    }
+
+    & :where(a, button, .pt-menu-item) {
+      width: 100%;
       padding: .375rem var(--pt-form-x);
       color: var(--pt-color);
       text-align: start;
@@ -1360,13 +1375,18 @@
 
     &:before {
       content: "";
+      top: -2px;
+      bottom: -2px;
       background-color: var(--pt-marker-color);
       border-radius: 1px;
       width: 2px;
       position: absolute;
-      top: -2px;
-      bottom: -2px;
+      inset-inline-start: 0;
       transform: translateX(-50%);
+    }
+
+    &:dir(rtl):before {
+      transform: translateX(50%);
     }
 
     & :where(.pt-gauge-label, .pt-meter-label, [data-label]) {
@@ -1391,10 +1411,18 @@
 
     &:is([data-align="end"], .pt-meter-mark--end, .pt-gauge-marker--end) :where(.pt-gauge-label, .pt-meter-label, [data-label]), & > :is([data-align="end"], .pt-meter-mark--end, .pt-gauge-marker--end, .pt-meter-label--end, .pt-gauge-label--end) {
       transform: translateX(-100%);
+
+      &:dir(rtl) {
+        transform: translateX(100%);
+      }
     }
 
     &:is([data-align="center"], .pt-meter-mark--center, .pt-gauge-marker--center) :where(.pt-gauge-label, .pt-meter-label, [data-label]), & > :is([data-align="center"], .pt-meter-mark--center, .pt-gauge-marker--center, .pt-meter-label--center, .pt-gauge-label--center) {
       transform: translateX(-50%);
+
+      &:dir(rtl) {
+        transform: translateX(50%);
+      }
     }
 
     &:is(.pt-ok, [data-status="ok"]) {
@@ -1504,6 +1532,10 @@
     :where(.pt-gauge-marker, .pt-meter-mark):before {
       background-color: canvastext;
     }
+
+    :where(.pt-toast) {
+      border: 1px solid canvastext;
+    }
   }
 
   [type="range"] {
@@ -1582,6 +1614,10 @@
         padding: .25rem .5rem;
         font-size: .875rem;
         bottom: calc(100% + .375rem);
+
+        @media (forced-colors: active) {
+          border: 1px solid canvastext;
+        }
       }
 
       &:after {
@@ -1599,15 +1635,18 @@
     color: var(--pt-color);
     font-size: var(--pt-font-size-xs, .75em);
     white-space: nowrap;
+    text-overflow: ellipsis;
     vertical-align: middle;
     font-variant-numeric: tabular-nums;
     border-radius: 99px;
     align-items: center;
     gap: .35em;
+    max-width: 100%;
     padding: .125em .5em;
     font-weight: 600;
     line-height: 1;
     display: inline-flex;
+    overflow: hidden;
 
     &:is(.pt-primary, [data-accent]) {
       border-color: var(--pt-primary);
@@ -1692,23 +1731,31 @@
 
     &:is([data-status="idle"], [data-status="neutral"]) {
       background-color: var(--pt-muted-border);
+      --pt-dot-hc-bg: Canvas;
+      --pt-dot-hc-border: GrayText;
     }
 
     &:is(.pt-dot--ok, [data-status="ok"]) {
       background-color: var(--pt-status-ok-fg);
       box-shadow: 0 0 0 2px var(--pt-status-ok-bg);
+      --pt-dot-hc-bg: Highlight;
+      --pt-dot-hc-border: Highlight;
     }
 
     &:is(.pt-dot--warning, [data-status="warning"]) {
       background-color: var(--pt-status-warning-fg);
+      --pt-dot-hc-bg: Mark;
     }
 
     &:is(.pt-dot--critical, [data-status="critical"]) {
       background-color: var(--pt-status-critical-fg);
+      --pt-dot-hc-outline: 2px solid Highlight;
     }
 
     &:is(.pt-dot--info, [data-status="info"]) {
       background-color: var(--pt-status-info-fg);
+      --pt-dot-hc-bg: LinkText;
+      --pt-dot-hc-border: LinkText;
     }
 
     &.pt-dot--pulse {
@@ -1723,6 +1770,10 @@
 
     @media (forced-colors: active) {
       border: 1px solid canvastext;
+      border-color: var(--pt-dot-hc-border, CanvasText);
+      background-color: var(--pt-dot-hc-bg, CanvasText);
+      outline: var(--pt-dot-hc-outline, none);
+      outline-offset: 1px;
     }
   }
 
@@ -1733,20 +1784,33 @@
     background-color: var(--pt-surface-subtle);
     color: var(--pt-color);
     white-space: nowrap;
+    text-overflow: ellipsis;
     vertical-align: middle;
     user-select: all;
-    cursor: pointer;
-    transition: background-color var(--pt-transition), border-color var(--pt-transition);
     align-items: center;
     gap: .35rem;
+    max-width: 100%;
     padding: 2px 6px;
     line-height: 1.25;
     text-decoration: none;
     display: inline-flex;
+    overflow: hidden;
 
     :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) &, :host([data-density="compact"]) &, :host(.pt-compact) &, :host([data-density="tight"]) &, :host(.pt-tight) & {
       padding-block: 1px;
     }
+
+    & > :where(svg, .pt-dot) {
+      margin: 0;
+    }
+  }
+
+  :where(.pt-copy-pill, :is(button, a, [role="button"]).pt-chip) {
+    cursor: pointer;
+    min-width: max(24px, 1.5rem);
+    min-height: max(24px, 1.5rem);
+    transition: background-color var(--pt-transition), border-color var(--pt-transition);
+    justify-content: center;
 
     &:hover {
       background-color: var(--pt-surface);
@@ -1760,10 +1824,6 @@
 
     &:active {
       transform: translateY(1px);
-    }
-
-    & > :where(svg, .pt-dot) {
-      margin: 0;
     }
   }
 
@@ -1864,6 +1924,8 @@
 
   :where(.pt-btn-icon, .pt-icon-btn) {
     aspect-ratio: 1;
+    min-width: max(24px, 1.5rem);
+    min-height: max(24px, 1.5rem);
     height: calc(1lh + 2 * var(--pt-form-y) + 2px);
     vertical-align: middle;
     justify-content: center;

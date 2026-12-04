@@ -76,8 +76,26 @@ function badgeHtml(ratioNum) {
       : '<del title="Below WCAG 2.2 AA 4.5:1 minimum"><strong>✗ Fail</strong></del>';
 }
 
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function assertSafeHex(hex) {
+  const str = String(hex);
+  if (!/^#[0-9a-f]{6}$/i.test(str)) {
+    throw new Error(`Invalid swatch hex color: ${str}`);
+  }
+  return str;
+}
+
 function swatchHtml(hex) {
-  return `<span class="pt-swatch" aria-hidden="true" style="background:${hex};"></span>`;
+  const safeHex = assertSafeHex(hex);
+  return `<span class="pt-swatch" aria-hidden="true" style="background:${safeHex};"></span>`;
 }
 
 function formatScoreCell(hex, token, ratioNum, hoverHex, hoverRatioNum) {
@@ -106,7 +124,7 @@ export function generateDemoHtml(fullMinCss, stats) {
             </tr>`;
   }).join('\n');
 
-  const QUAL_SCHEMES = [
+  const SCHEME_IDS = [
     'bright',
     'dark',
     'high-contrast',
@@ -114,7 +132,9 @@ export function generateDemoHtml(fullMinCss, stats) {
     'medium-contrast',
     'muted',
     'pale',
+    'prgn',
     'vibrant',
+    'ylorbr',
   ];
   const PFX = {
     'bright': 'bright',
@@ -124,13 +144,15 @@ export function generateDemoHtml(fullMinCss, stats) {
     'medium-contrast': 'mc',
     'muted': 'muted',
     'pale': 'pale',
+    'prgn': 'prgn',
     'vibrant': 'vibrant',
+    'ylorbr': 'ylorbr',
   };
 
   const swatches = [];
   const seenTokens = new Set();
 
-  for (const sId of QUAL_SCHEMES) {
+  for (const sId of SCHEME_IDS) {
     const scheme = snapshot.schemes[sId];
     if (!scheme) continue;
     const pfx = PFX[sId];
@@ -148,16 +170,34 @@ export function generateDemoHtml(fullMinCss, stats) {
     });
   }
 
-  const swatchCardsHtml = swatches.map((sw) => `        <article data-swatch="true" data-search="${sw.scheme} ${sw.name} ${sw.token} ${sw.hex.toLowerCase()}" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy ${sw.token} (${sw.hex}) to clipboard">
-          <div style="height:3.5rem;background:${sw.hex};border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+  for (const item of snapshot.achromatic ?? []) {
+    const token = `--tol-${item.name}`;
+    if (seenTokens.has(token)) continue;
+    seenTokens.add(token);
+    swatches.push({
+      scheme: 'achromatic',
+      name: item.name,
+      token,
+      hex: item.hex,
+    });
+  }
+
+  const swatchCardsHtml = swatches.map((sw) => {
+    const safeHex = assertSafeHex(sw.hex);
+    const safeScheme = escapeHtml(sw.scheme);
+    const safeName = escapeHtml(sw.name);
+    const safeToken = escapeHtml(sw.token);
+    return `        <article data-swatch="true" data-search="${safeScheme} ${safeName} ${safeToken} ${safeHex.toLowerCase()}" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy ${safeToken} (${safeHex}) to clipboard">
+          <div style="height:3.5rem;background:${safeHex};border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
           <div style="display:flex;flex-direction:column;gap:0.35rem;">
-            <p style="margin:0;font-size:0.95rem;"><strong><code>${sw.token}</code></strong></p>
+            <p style="margin:0;font-size:0.95rem;"><strong><code>${safeToken}</code></strong></p>
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <code style="font-size:0.85rem;">${sw.hex}</code>
-              <span class="pt-badge" style="font-size:0.75rem;">${sw.scheme}</span>
+              <code style="font-size:0.85rem;">${safeHex}</code>
+              <span class="pt-badge" style="font-size:0.75rem;">${safeScheme}</span>
             </div>
           </div>
-        </article>`).join('\n');
+        </article>`;
+  }).join('\n');
 
   return `<!DOCTYPE html>
 <html lang="en" data-accent="blue">
@@ -320,7 +360,7 @@ ${rowsHtml}
 
     <section id="typography">
       <h2>3. Typography &amp; Inline Semantics</h2>
-      <p class="pt-measure">Body copy uses the system font stack with fluid root sizing via <code>clamp(100%, 95% + 0.4vw, 125%)</code> and an opt-in <code>75ch</code> reading measure via <code>:where(.pt-measure, .pt-prose)</code>. Links like <a href="#typography">primary link</a>, <a href="#typography" class="pt-secondary">secondary link</a>, <a href="#typography" class="pt-contrast">contrast link</a>, and <a href="https://github.com/kidthales/tol-palettes" target="_blank" rel="noopener noreferrer">external link<span class="pt-sr-only"> (opens in a new tab)</span></a> step along Paul Tol's qualitative lightness ladder on hover.</p>
+      <p class="pt-measure">Body copy uses the system font stack with <code>font-size: 100%</code> root sizing and an opt-in <code>75ch</code> reading measure via <code>:where(.pt-measure, .pt-prose)</code>. Links like <a href="#typography">primary link</a>, <a href="#typography" class="pt-secondary">secondary link</a>, <a href="#typography" class="pt-contrast">contrast link</a>, and <a href="https://github.com/kidthales/tol-palettes" target="_blank" rel="noopener noreferrer">external link<span class="pt-sr-only"> (opens in a new tab)</span></a> step along Paul Tol's qualitative lightness ladder on hover.</p>
       <p>Inline elements include <strong>strong</strong>, <em>emphasis</em>, <mark>highlighted mark</mark>, <ins>inserted text</ins>, <del>deleted text</del>, <code>inline code</code>, <kbd>Ctrl + K</kbd>, and <abbr title="Paul Tol Colour Schemes">PTCS</abbr> (<span data-tooltip="Pure CSS tooltip via [data-tooltip]" aria-label="hover or focus for tooltip: Pure CSS tooltip via [data-tooltip]" tabindex="0">hover or focus for tooltip</span>).</p>
       <blockquote>
         "The contrast ratio between each colour in the dark scheme and white is at least 4.5 for people with moderately low vision."
@@ -1169,6 +1209,21 @@ ${rowsHtml}
             <span class="pt-tabular pt-tabular--align-end">1,234.50</span>
           </div>
         </article>
+        <article class="pt-card">
+          <header><strong>RTL Meter &amp; Threshold Pins (<code>.pt-meter</code>)</strong></header>
+          <main>
+            <p><small>Positioned RTL threshold pins with logical <code>inset-inline-start</code> alignment.</small></p>
+            <div class="pt-meter">
+              <div class="pt-progress" role="progressbar" aria-valuenow="75" aria-valuemin="0" aria-valuemax="100" aria-label="RTL threshold meter" style="--pt-progress-value: 75%;">
+                <div class="pt-progress-fill pt-meter-fill"></div>
+              </div>
+              <div class="pt-meter-mark pt-meter-mark--start" data-placement="top" data-align="start" style="--pt-marker-pos: 0%;"><span class="pt-meter-label">0% Start</span></div>
+              <div class="pt-meter-mark" data-placement="top" data-align="center" style="--pt-marker-pos: 80%;"><span class="pt-meter-label">80% Center</span></div>
+              <div class="pt-meter-mark pt-meter-mark--end" data-placement="top" data-align="end" style="--pt-marker-pos: 100%;"><span class="pt-meter-label">100% End</span></div>
+            </div>
+          </main>
+          <footer><small>Logical <code>inset-inline-start</code> pins with RTL <code>translateX</code> centering.</small></footer>
+        </article>
       </div>
     </section>
 
@@ -1176,7 +1231,7 @@ ${rowsHtml}
 
     <section id="palettes">
       <h2>10. Colorblind-Safe Palette Explorer</h2>
-      <p>Explore scientific, colorblind-safe qualitative and diverging palettes (SRON). Click any swatch or token to copy its CSS custom property to the clipboard.</p>
+      <p>Explore scientific, colorblind-safe qualitative, diverging, sequential, and achromatic palettes (SRON). Click any swatch or token to copy its CSS custom property to the clipboard.</p>
       <div role="search">
         <input type="search" id="palette-search" placeholder="Search by scheme (e.g. vibrant), name (e.g. cyan), token, or hex..." aria-label="Search colorblind-safe palettes">
       </div>
@@ -1313,6 +1368,59 @@ export function generateDemoJs() {
     });
   });
 
+  // Roving tabindex & RTL-aware WAI-ARIA APG keyboard navigation for .pt-segmented[role="tablist"]
+  document.querySelectorAll('.pt-segmented[role="tablist"]').forEach((tablist) => {
+    const segTabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+    if (!segTabs.length) return;
+
+    function selectSegTab(nextTab) {
+      segTabs.forEach((t) => {
+        const active = t === nextTab;
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+        t.setAttribute('tabindex', active ? '0' : '-1');
+      });
+    }
+
+    const initialTab = segTabs.find((t) => t.getAttribute('aria-selected') === 'true') || segTabs[0];
+    selectSegTab(initialTab);
+
+    segTabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        selectSegTab(tab);
+      });
+    });
+
+    tablist.addEventListener('keydown', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const currentIdx = segTabs.indexOf(document.activeElement);
+      if (currentIdx === -1) return;
+
+      const isRtl = getComputedStyle(tablist).direction === 'rtl';
+      let nextIdx = -1;
+
+      if (e.key === 'ArrowRight') {
+        nextIdx = isRtl
+          ? (currentIdx - 1 + segTabs.length) % segTabs.length
+          : (currentIdx + 1) % segTabs.length;
+      } else if (e.key === 'ArrowLeft') {
+        nextIdx = isRtl
+          ? (currentIdx + 1) % segTabs.length
+          : (currentIdx - 1 + segTabs.length) % segTabs.length;
+      } else if (e.key === 'Home') {
+        nextIdx = 0;
+      } else if (e.key === 'End') {
+        nextIdx = segTabs.length - 1;
+      } else {
+        return;
+      }
+
+      e.preventDefault();
+      const nextTab = segTabs[nextIdx];
+      nextTab.focus();
+      nextTab.click();
+    });
+  });
+
   // Segmented time filter with 300ms zero-CLS skeleton loader pulse
   const timeFilter = document.getElementById('time-filter');
   const periodData = {
@@ -1405,18 +1513,40 @@ export function generateDemoJs() {
     });
   }
 
-  // Dynamic streaming telemetry ticker for tabular number badges
+  // Dynamic streaming telemetry ticker for tabular number badges (suppressed under prefers-reduced-motion: reduce)
   const liveIndicator = document.getElementById('live-indicator-count');
   const liveBadge = document.getElementById('live-badge-count');
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   if (liveIndicator && liveBadge) {
     let turn = 42;
     let tok = 1842;
-    setInterval(() => {
-      turn = (turn + 1) % 1000;
-      tok = 1800 + Math.floor(Math.sin(turn * 0.2) * 50) + Math.floor(Math.random() * 20);
-      liveIndicator.textContent = 'Turn #' + String(turn).padStart(3, '0');
-      liveBadge.textContent = tok.toLocaleString() + ' tok/s';
-    }, 1500);
+    let tickerInterval = null;
+
+    function startTicker() {
+      if (tickerInterval !== null || reducedMotionQuery.matches) return;
+      tickerInterval = setInterval(() => {
+        turn = (turn + 1) % 1000;
+        tok = 1800 + Math.floor(Math.sin(turn * 0.2) * 50) + Math.floor(Math.random() * 20);
+        liveIndicator.textContent = 'Turn #' + String(turn).padStart(3, '0');
+        liveBadge.textContent = tok.toLocaleString() + ' tok/s';
+      }, 1500);
+    }
+
+    function stopTicker() {
+      if (tickerInterval !== null) {
+        clearInterval(tickerInterval);
+        tickerInterval = null;
+      }
+    }
+
+    startTicker();
+    reducedMotionQuery.addEventListener('change', (e) => {
+      if (e.matches) {
+        stopTicker();
+      } else {
+        startTicker();
+      }
+    });
   }
 
   // Palette Explorer live search and click-to-copy
@@ -1424,17 +1554,69 @@ export function generateDemoJs() {
   const swatches = document.querySelectorAll('[data-swatch]');
   const emptyMsg = document.getElementById('palette-empty');
   const toast = document.getElementById('toast');
-  let toastTimeout;
+  const TOAST_DURATION_MS = 5000;
+  let toastTimeout = null;
+  let toastStart = 0;
+  let toastRemaining = TOAST_DURATION_MS;
+  let toastHovered = false;
+
+  function hideToast() {
+    if (!toast) return;
+    clearTimeout(toastTimeout);
+    toastTimeout = null;
+    toast.classList.remove('pt-show');
+  }
+
+  function scheduleToastDismiss(delay) {
+    clearTimeout(toastTimeout);
+    toastStart = Date.now();
+    toastRemaining = delay;
+    toastTimeout = setTimeout(hideToast, delay);
+  }
+
+  function pauseToast() {
+    if (!toast || !toast.classList.contains('pt-show') || toastTimeout === null) return;
+    clearTimeout(toastTimeout);
+    toastTimeout = null;
+    const elapsed = Date.now() - toastStart;
+    toastRemaining = Math.max(0, toastRemaining - elapsed);
+  }
+
+  function resumeToast() {
+    if (!toast || !toast.classList.contains('pt-show') || toastHovered) return;
+    scheduleToastDismiss(toastRemaining > 0 ? toastRemaining : TOAST_DURATION_MS);
+  }
 
   function showToast(msg) {
     if (!toast) return;
     toast.classList.add('pt-show');
     toast.textContent = msg;
-    clearTimeout(toastTimeout);
-    toastTimeout = setTimeout(() => {
-      toast.classList.remove('pt-show');
-    }, 2000);
+    toastRemaining = TOAST_DURATION_MS;
+    if (!toastHovered) {
+      scheduleToastDismiss(TOAST_DURATION_MS);
+    } else {
+      clearTimeout(toastTimeout);
+      toastTimeout = null;
+      toastStart = Date.now();
+    }
   }
+
+  if (toast) {
+    toast.addEventListener('mouseenter', () => {
+      toastHovered = true;
+      pauseToast();
+    });
+    toast.addEventListener('mouseleave', () => {
+      toastHovered = false;
+      resumeToast();
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && toast && toast.classList.contains('pt-show')) {
+      hideToast();
+    }
+  });
 
   if (paletteSearch) {
     paletteSearch.addEventListener('input', (e) => {
