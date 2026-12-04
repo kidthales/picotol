@@ -801,6 +801,9 @@
     :where(.pt-gauge-marker, .pt-meter-mark)::before {
       background-color: CanvasText;
     }
+    :where(.pt-toast) {
+      border: 1px solid CanvasText;
+    }
   }
 
   [type="range"] {
@@ -874,6 +877,9 @@
         font-size: 0.875rem;
         text-align: center;
         white-space: normal;
+        @media (forced-colors: active) {
+          border: 1px solid CanvasText;
+        }
       }
       &::after {
         content: "";
@@ -991,20 +997,28 @@
 
     &:is([data-status="idle"], [data-status="neutral"]) {
       background-color: var(--pt-muted-border);
+      --pt-dot-hc-bg: Canvas;
+      --pt-dot-hc-border: GrayText;
     }
 
     &:is(.pt-dot--ok, [data-status="ok"]) {
       background-color: var(--pt-status-ok-fg);
       box-shadow: 0 0 0 2px var(--pt-status-ok-bg);
+      --pt-dot-hc-bg: Highlight;
+      --pt-dot-hc-border: Highlight;
     }
     &:is(.pt-dot--warning, [data-status="warning"]) {
       background-color: var(--pt-status-warning-fg);
+      --pt-dot-hc-bg: Mark;
     }
     &:is(.pt-dot--critical, [data-status="critical"]) {
       background-color: var(--pt-status-critical-fg);
+      --pt-dot-hc-outline: 2px solid Highlight;
     }
     &:is(.pt-dot--info, [data-status="info"]) {
       background-color: var(--pt-status-info-fg);
+      --pt-dot-hc-bg: LinkText;
+      --pt-dot-hc-border: LinkText;
     }
     &:is(.pt-dot--pulse) {
       animation: pt-pulse 1.5s ease-in-out infinite;
@@ -1018,6 +1032,10 @@
 
     @media (forced-colors: active) {
       border: 1px solid CanvasText;
+      border-color: var(--pt-dot-hc-border, CanvasText);
+      background-color: var(--pt-dot-hc-bg, CanvasText);
+      outline: var(--pt-dot-hc-outline, none);
+      outline-offset: 1px;
     }
   }
 

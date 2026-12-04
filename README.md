@@ -124,7 +124,7 @@ if ($hash -ne $exp) { throw "SHA256 mismatch" }
 When serving from CDNs, assert SRI digests from `dist/sri.json`:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-beta.1/dist/picotol.min.css" integrity="sha384-GZ0D4ySDFOfbNy1DDvuZsuizNZPUm7XtkfA4fJ0bAcIZi0D/ITSIdOeJB948Ykpt" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-beta.1/dist/picotol.min.css" integrity="sha384-MwzfXhC6Vo13dyU1xGScRYgjzywFxigJl54YjtfnpRjgmqL983knx819oQEjPmbr" crossorigin="anonymous" />
 ```
 
 ---
@@ -178,7 +178,7 @@ import artifactManifest from "@kidthales/picotol/manifest";
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="stylesheet" href="https://unpkg.com/@kidthales/picotol@1.0.0-beta.1/dist/picotol.min.css" integrity="sha384-GZ0D4ySDFOfbNy1DDvuZsuizNZPUm7XtkfA4fJ0bAcIZi0D/ITSIdOeJB948Ykpt" crossorigin="anonymous" />
+    <link rel="stylesheet" href="https://unpkg.com/@kidthales/picotol@1.0.0-beta.1/dist/picotol.min.css" integrity="sha384-MwzfXhC6Vo13dyU1xGScRYgjzywFxigJl54YjtfnpRjgmqL983knx819oQEjPmbr" crossorigin="anonymous" />
     <title>Semantic HTML with Accessible Design Tokens</title>
   </head>
   <body class="pt-app">
@@ -392,7 +392,7 @@ Downstream consumers can hook directly into specific sublayers without battling 
 <style>
   @layer picotol, app-theme, app-components, app-utilities;
 </style>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-beta.1/dist/picotol.layer.min.css" integrity="sha384-GZ0D4ySDFOfbNy1DDvuZsuizNZPUm7XtkfA4fJ0bAcIZi0D/ITSIdOeJB948Ykpt" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-beta.1/dist/picotol.layer.min.css" integrity="sha384-MwzfXhC6Vo13dyU1xGScRYgjzywFxigJl54YjtfnpRjgmqL983knx819oQEjPmbr" crossorigin="anonymous" />
 <link rel="stylesheet" href="/css/theme.css" layer="app-theme" />
 <link rel="stylesheet" href="/css/components.css" layer="app-components" />
 <link rel="stylesheet" href="/css/utilities.css" layer="app-utilities" />

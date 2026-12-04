@@ -51,12 +51,12 @@
   }
 
   @media print {
-    :host, :root {
+    :host, :root, [data-theme="dark"], :host([data-theme="dark"]) {
       color-scheme: light;
-      --pt-bg: #fff;
-      --pt-color: #000;
+      --pt-bg: #FFFFFF;
+      --pt-color: #000000;
     }
-    :where(nav, dialog, .pt-skip-to-content) { display: none !important; }
+    :where(nav, dialog, .pt-skip-to-content, .pt-toast) { display: none !important; }
     :where(pre, blockquote, table, article, figure) { break-inside: avoid; }
   }
 }
