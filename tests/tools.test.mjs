@@ -3263,4 +3263,16 @@ describe('Test Suite Integrity and Anti-Tautology Guard', () => {
       );
     }
   });
+
+  test('Regression Guard: components.test.mjs and a11y.test.mjs do not import or call parseCssBlock (Issue #320)', () => {
+    for (const relPath of ['tests/components.test.mjs', 'tests/a11y.test.mjs']) {
+      const source = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+      const strippedComments = source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, '');
+      assert.doesNotMatch(
+        strippedComments,
+        /\bparseCssBlock\b/,
+        `${relPath} must not import or call legacy parseCssBlock; use parseLightningAst instead`
+      );
+    }
+  });
 });
