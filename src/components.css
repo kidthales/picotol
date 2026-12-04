@@ -906,6 +906,9 @@
     font-weight: 600;
     line-height: 1;
     white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     vertical-align: middle;
     font-variant-numeric: tabular-nums;
 
@@ -1053,6 +1056,9 @@
     background-color: var(--pt-surface-subtle);
     color: var(--pt-color);
     white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     vertical-align: middle;
     user-select: all;
     text-decoration: none;
@@ -1193,6 +1199,8 @@
     align-items: center;
     justify-content: center;
     aspect-ratio: 1 / 1;
+    min-width: max(24px, 1.5rem);
+    min-height: max(24px, 1.5rem);
     height: calc(1lh + 2 * var(--pt-form-y) + 2px);
     padding: 0;
     line-height: 1;

@@ -53,6 +53,7 @@
   }
 
   :where([type="checkbox"], [type="radio"]) {
+    flex-shrink: 0;
     width: 1.5rem;
     height: 1.5rem;
     margin: -2px 0 0;

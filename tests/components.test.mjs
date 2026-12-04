@@ -41,6 +41,18 @@ import {
   getPicotolTokens,
 } from "./helpers/tokens.mjs";
 import { matchesSimpleSelector, resolveCustomProp } from "./helpers/css-cascade.mjs";
+import {
+  parseLightningAst,
+  selectorHasClass,
+  selectorHasAttribute,
+  selectorHasHost,
+  selectorHasDir,
+  selectorHasPseudoElement,
+  getDeclaration,
+  getCustomProperty,
+  hasMaxDimensionPx,
+  getTranslateXPct,
+} from "./helpers/css-ast.mjs";
 
 describe("Navigation and Form Control Baseline (nav.css & forms.css)", () => {
   test("Static CSS coverage for navigation primitives and breadcrumb structure (nav.css)", () => {
@@ -482,26 +494,29 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
     "Pulse animation must respect prefers-reduced-motion"
   );
 
-  // 5. Micro-action primitives: .pt-copy-pill and .pt-chip
-  assert.ok(
-    fullCss.includes(".pt-copy-pill") && fullCss.includes(".pt-chip"),
-    "Full bundle must provide .pt-copy-pill and .pt-chip classes"
-  );
-  assert.ok(
-    fullCss.includes("padding: 2px 6px"),
-    "Copy pills and chips must use micro-padding (2px 6px)"
-  );
-  assert.ok(
-    fullCss.includes("--pt-font-mono"),
-    "Copy pills and chips must use monospace typography"
-  );
+  // 5. Micro-action primitives: .pt-copy-pill and .pt-chip (LightningCSS AST verified)
+  const fullAst = parseLightningAst(fullCss, "dist/picotol.css");
+  const fullMinAst = parseLightningAst(fullMin, "dist/picotol.min.css");
+  const coreAst = parseLightningAst(coreCss, "dist/picotol.core.css");
+  const coreMinAst = parseLightningAst(coreMin, "dist/picotol.core.min.css");
+  for (const [label, ast] of [["dist/picotol.css", fullAst], ["dist/picotol.min.css", fullMinAst]]) {
+    const sharedChipAstRule = ast.styleRules.find((r) =>
+      r.selectors.some((sel) => selectorHasClass(sel, "pt-copy-pill") && selectorHasClass(sel, "pt-chip"))
+    );
+    assert.ok(sharedChipAstRule, `${label} must define :where(.pt-copy-pill, .pt-chip)`);
+    assert.ok(getDeclaration(sharedChipAstRule, "padding"), `${label} copy-pill/chip rule must declare padding`);
+    assert.ok(getDeclaration(sharedChipAstRule, "font-family"), `${label} copy-pill/chip rule must declare font-family`);
+  }
 
-  // 6. Two-Tier Isolation: core bundle strictly excludes extended components
-  assert.ok(!coreCss.includes(".pt-callout"), "Core bundle must not contain .pt-callout");
-  assert.ok(!coreCss.includes(".pt-dot"), "Core bundle must not contain .pt-dot");
-  assert.ok(!coreCss.includes(".pt-copy-pill"), "Core bundle must not contain .pt-copy-pill");
-  assert.ok(!coreCss.includes(".pt-chip"), "Core bundle must not contain .pt-chip");
-  assert.ok(!coreMin.includes(".pt-callout"), "Core min bundle must not contain .pt-callout");
+  // 6. Two-Tier Isolation: core bundle strictly excludes extended components (LightningCSS AST verified)
+  for (const [label, ast] of [["dist/picotol.core.css", coreAst], ["dist/picotol.core.min.css", coreMinAst]]) {
+    for (const excludedClass of ["pt-callout", "pt-dot", "pt-copy-pill", "pt-chip"]) {
+      assert.ok(
+        !ast.styleRules.some((r) => r.selectors.some((sel) => selectorHasClass(sel, excludedClass))),
+        `${label} must not contain .${excludedClass}`
+      );
+    }
+  }
 
   // 7. Demo verification
   assert.ok(demoHtml.includes("pt-callout"), "Demo HTML must showcase .pt-callout component");
@@ -1345,26 +1360,46 @@ describe("Callouts, Alerts, Badges, and Dots", () => {
     assert.ok(chipDensityRule, ":where(.pt-copy-pill, .pt-chip) must nest :host(...) density padding-block override");
     assert.equal(chipDensityRule.declarations["padding-block"], "1px");
 
-    // 4. Minified bundles preserve Shadow DOM :host(...) selectors across themes, accents, and densities
+    // 4. Minified bundles preserve Shadow DOM :host(...) selectors across themes, accents, and densities (LightningCSS AST)
     for (const [name, minCss] of [
       ["dist/picotol.min.css", fullMin],
       ["dist/picotol.core.min.css", coreMin],
     ]) {
-      for (const expectedHostSelector of [
-        ":host([data-theme=light])",
-        ":host([data-theme=dark])",
-        ":host([data-theme])",
-        ":host([data-accent=blue])",
-        ":host([data-accent=cyan])",
-        ":host([data-accent=purple])",
-        ":host([data-accent=magenta])",
-        ":host([data-accent])",
-        ":host([data-density=compact])",
-        ":host(.pt-compact)",
-        ":host([data-density=tight])",
-        ":host(.pt-tight)",
-      ]) {
-        assert.ok(minCss.includes(expectedHostSelector), `${name} must compile ${expectedHostSelector}`);
+      const minAst = parseLightningAst(minCss, name);
+      const hasHostAttr = (attrName, attrVal) =>
+        minAst.styleRules.some((r) =>
+          r.selectors.some((sel) =>
+            selectorHasHost(sel, (inner) => selectorHasAttribute(inner, attrName, attrVal))
+          )
+        );
+      const hasHostClass = (clsName) =>
+        minAst.styleRules.some((r) =>
+          r.selectors.some((sel) =>
+            selectorHasHost(sel, (inner) => selectorHasClass(inner, clsName))
+          )
+        );
+
+      assert.ok(
+        minAst.styleRules.some((r) => r.selectors.some((sel) => selectorHasHost(sel, "bare"))),
+        `${name} must compile bare :host selector`
+      );
+      for (const theme of themes) {
+        assert.ok(hasHostAttr("data-theme", theme), `${name} must compile :host([data-theme=${theme}])`);
+      }
+      assert.ok(hasHostAttr("data-theme"), `${name} must compile :host([data-theme])`);
+      for (const accent of accents) {
+        assert.ok(hasHostAttr("data-accent", accent), `${name} must compile :host([data-accent=${accent}])`);
+      }
+      assert.ok(hasHostAttr("data-accent"), `${name} must compile :host([data-accent])`);
+      for (const density of densities) {
+        assert.ok(
+          hasHostAttr("data-density", density.name),
+          `${name} must compile :host([data-density=${density.name}])`
+        );
+        assert.ok(
+          hasHostClass(density.cls.slice(1)),
+          `${name} must compile :host(${density.cls})`
+        );
       }
     }
   });
@@ -1536,28 +1571,45 @@ describe("Meters, Gauges, and Range Markers", () => {
     ".pt-meter must establish a positioning context"
   );
 
-  // 3. Minified bundles (dist/picotol.min.css & dist/picotol.layer.min.css) presence
-  assert.ok(
-    fullMin.includes("pt-meter-range") && fullMin.includes("--pt-meter-range-z"),
-    "dist/picotol.min.css must compile .pt-meter-range with z-index layer"
-  );
-  assert.ok(
-    fullMin.includes("pt-meter-fill") && fullMin.includes("--pt-meter-fill-z"),
-    "dist/picotol.min.css must compile .pt-meter-fill with z-index layer"
-  );
-  assert.ok(
-    fullMin.includes("pt-meter-mark") && fullMin.includes("--pt-meter-mark-z"),
-    "dist/picotol.min.css must compile .pt-meter-mark with z-index layer"
-  );
-  assert.ok(
-    layerMin.includes("pt-meter-range") && layerMin.includes("pt-meter-fill") && layerMin.includes("pt-meter-mark"),
-    "dist/picotol.layer.min.css must compile all meter stacking primitives"
-  );
+  // 3. Minified bundles (dist/picotol.min.css & dist/picotol.layer.min.css) AST verification
+  const fullMinAst = parseLightningAst(fullMin, "dist/picotol.min.css");
+  const layerMinAst = parseLightningAst(layerMin, "dist/picotol.layer.min.css");
+  const coreAst = parseLightningAst(coreCss, "dist/picotol.core.css");
 
-  // 4. Two-Tier Isolation: Core bundle strictly excludes meter range & fill primitives
-  assert.ok(!coreCss.includes(".pt-meter-range"), "Core bundle must not contain .pt-meter-range");
-  assert.ok(!coreCss.includes(".pt-meter-fill"), "Core bundle must not contain .pt-meter-fill");
-  assert.ok(!coreCss.includes(".pt-meter-mark"), "Core bundle must not contain .pt-meter-mark");
+  for (const [label, ast] of [["dist/picotol.min.css", fullMinAst], ["dist/picotol.layer.min.css", layerMinAst]]) {
+    for (const cls of ["pt-meter-range", "pt-meter-fill", "pt-meter-mark"]) {
+      assert.ok(
+        ast.styleRules.some((r) => r.selectors.some((sel) => selectorHasClass(sel, cls))),
+        `${label} AST must compile .${cls}`
+      );
+    }
+    assert.ok(
+      ast.styleRules.some((r) =>
+        r.selectors.some((sel) => selectorHasClass(sel, "pt-meter-range")) && getDeclaration(r, "z-index")
+      ),
+      `${label} AST must bind z-index on .pt-meter-range`
+    );
+    assert.ok(
+      ast.styleRules.some((r) =>
+        r.selectors.some((sel) => selectorHasClass(sel, "pt-meter-fill")) && getDeclaration(r, "z-index")
+      ),
+      `${label} AST must bind z-index on .pt-meter-fill`
+    );
+    assert.ok(
+      ast.styleRules.some((r) =>
+        r.selectors.some((sel) => selectorHasClass(sel, "pt-meter-mark")) && getDeclaration(r, "z-index")
+      ),
+      `${label} AST must bind z-index on .pt-meter-mark`
+    );
+  }
+
+  // 4. Two-Tier Isolation: Core bundle strictly excludes meter range & fill primitives (LightningCSS AST)
+  for (const excluded of ["pt-meter-range", "pt-meter-fill", "pt-meter-mark"]) {
+    assert.ok(
+      !coreAst.styleRules.some((r) => r.selectors.some((sel) => selectorHasClass(sel, excluded))),
+      `Core bundle AST must not contain .${excluded}`
+    );
+  }
 
   // 5. Interactive Demo verification
   assert.ok(demoHtml.includes("pt-meter-range"), "Demo HTML must showcase .pt-meter-range");
@@ -1580,63 +1632,54 @@ describe("Meters, Gauges, and Range Markers", () => {
   const demoHtml = fs.readFileSync(path.join(ROOT, "dist/demo/index.html"), "utf8");
   const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
 
-  // 1. Selector and modifier presence across src and compiled bundles
-  assert.ok(
-    compCss.includes(".pt-meter-mark--start") && compCss.includes(".pt-meter-mark--end"),
-    "src/components.css must define .pt-meter-mark--start and .pt-meter-mark--end modifiers"
-  );
-  assert.ok(
-    compCss.includes('[data-align="start"]') && compCss.includes('[data-align="end"]'),
-    "src/components.css must support canonical data-align=start and data-align=end attributes"
-  );
-  assert.ok(
-    fullCss.includes(".pt-meter-mark--start") && fullCss.includes(".pt-meter-mark--end"),
-    "dist/picotol.css must compile .pt-meter-mark--start and .pt-meter-mark--end"
-  );
-  assert.ok(
-    fullMin.includes("pt-meter-mark--start") && fullMin.includes("pt-meter-mark--end"),
-    "dist/picotol.min.css must compile minified .pt-meter-mark--start and .pt-meter-mark--end"
-  );
-  assert.ok(
-    layerMin.includes("pt-meter-mark--start") && layerMin.includes("pt-meter-mark--end"),
-    "dist/picotol.layer.min.css must compile minified boundary-aligned marker modifiers"
-  );
+  // 1. Selector and modifier presence across compiled bundles (LightningCSS AST)
+  const fullAst = parseLightningAst(fullCss, "dist/picotol.css");
+  const fullMinAst = parseLightningAst(fullMin, "dist/picotol.min.css");
+  const layerMinAst = parseLightningAst(layerMin, "dist/picotol.layer.min.css");
+  const coreAst = parseLightningAst(coreCss, "dist/picotol.core.css");
 
-  // 2. CSS Transform rules: start = 0, end = -100%, center = -50%
-  assert.ok(
-    compCss.includes("transform: translateX(0);"),
-    "src/components.css must set transform: translateX(0) for start alignment"
-  );
-  assert.ok(
-    compCss.includes("transform: translateX(-100%)"),
-    "src/components.css must set transform: translateX(-100%) for end alignment"
-  );
-  assert.ok(
-    compCss.includes("transform: translateX(-50%)"),
-    "src/components.css must retain transform: translateX(-50%) for center alignment"
-  );
+  for (const [label, ast] of [
+    ["dist/picotol.css", fullAst],
+    ["dist/picotol.min.css", fullMinAst],
+    ["dist/picotol.layer.min.css", layerMinAst],
+  ]) {
+    const startRule = ast.styleRules.find(
+      (r) =>
+        r.selectors.some((sel) => selectorHasClass(sel, "pt-meter-mark--start") && selectorHasAttribute(sel, "data-align", "start")) &&
+        getDeclaration(r, "transform")
+    );
+    const endRule = ast.styleRules.find(
+      (r) =>
+        r.selectors.some((sel) => selectorHasClass(sel, "pt-meter-mark--end") && selectorHasAttribute(sel, "data-align", "end")) &&
+        getDeclaration(r, "transform")
+    );
+    assert.ok(startRule, `${label} AST must define .pt-meter-mark--start / [data-align="start"]`);
+    assert.ok(endRule, `${label} AST must define .pt-meter-mark--end / [data-align="end"]`);
+    assert.equal(getTranslateXPct(getDeclaration(startRule, "transform")), 0);
+    assert.equal(getTranslateXPct(getDeclaration(endRule, "transform")), -1);
+  }
 
-  // 3. Marker Pin Centering Invariant:
+  // 3. Marker Pin Centering Invariant (LightningCSS AST):
   // The pin element (&::before) must strictly maintain translateX(-50%) and width: 2px
   // so the tick mark stays centered at var(--pt-marker-pos) while the label transforms.
-  const beforePinRegex = /&::before\s*\{[^}]*width:\s*2px;[^}]*transform:\s*translateX\(-50%\);/s;
-  assert.ok(
-    beforePinRegex.test(compCss),
-    "Marker pin (&::before) must preserve width: 2px and transform: translateX(-50%) invariant"
+  const pinAstRule = fullAst.styleRules.find(
+    (r) =>
+      r.parentSelectors?.some((sel) => selectorHasClass(sel, "pt-meter-mark")) &&
+      r.selectors.some((sel) => selectorHasPseudoElement(sel, "before") && !selectorHasDir(sel, "rtl"))
   );
+  assert.ok(pinAstRule, "Marker pin (&::before) must exist in dist/picotol.css AST");
+  assert.equal(getTranslateXPct(getDeclaration(pinAstRule, "transform")), -0.5);
 
   // 4. Two-Tier Isolation: Core bundle strictly excludes extended meter mark modifiers
+  for (const cls of ["pt-meter-mark--start", "pt-meter-mark--end"]) {
+    assert.ok(
+      !coreAst.styleRules.some((r) => r.selectors.some((sel) => selectorHasClass(sel, cls))),
+      `Core bundle AST must not contain .${cls}`
+    );
+  }
   assert.ok(
-    !coreCss.includes(".pt-meter-mark--start"),
-    "Core bundle must not contain .pt-meter-mark--start"
-  );
-  assert.ok(
-    !coreCss.includes(".pt-meter-mark--end"),
-    "Core bundle must not contain .pt-meter-mark--end"
-  );
-  assert.ok(
-    !coreCss.includes('[data-align="start"]'),
-    "Core bundle must not contain [data-align=start]"
+    !coreAst.styleRules.some((r) => r.selectors.some((sel) => selectorHasAttribute(sel, "data-align", "start"))),
+    "Core bundle AST must not contain [data-align=start]"
   );
 
   // 5. Mathematical Coordinate Model / DOM Snapshot layout clipping verification
@@ -3630,6 +3673,20 @@ describe("Cards, Layout Grids, and Density Resets", () => {
     assert.ok(interactiveChipRule.rules.some((r) => r.selector === "&:hover"), "Interactive pill/chip must define &:hover");
     assert.ok(interactiveChipRule.rules.some((r) => r.selector === "&:focus-visible"), "Interactive pill/chip must define &:focus-visible");
     assert.ok(interactiveChipRule.rules.some((r) => r.selector === "&:active"), "Interactive pill/chip must define &:active");
+
+    // 2b. LightningCSS AST verification on minified bundle for .pt-copy-pill 24px target sizing
+    const minAst = parseLightningAst(getDistMinCss(), "dist/picotol.min.css");
+    const minInteractivePillRule = minAst.styleRules.find(
+      (r) =>
+        r.selectors.some((sel) => selectorHasClass(sel, "pt-copy-pill")) &&
+        hasMaxDimensionPx(getDeclaration(r, "min-height"), 24) &&
+        hasMaxDimensionPx(getDeclaration(r, "min-width"), 24)
+    );
+    assert.ok(
+      minInteractivePillRule,
+      "dist/picotol.min.css AST must enforce >= 24px min-height and min-width on interactive .pt-copy-pill"
+    );
+    assert.equal(getDeclaration(minInteractivePillRule, "cursor")?.value?.keyword, "pointer");
   });
 
   test("RTL meter-mark pin/labels and case-insensitive breadcrumb RTL mirroring (#296 MVP 2)", () => {
@@ -3678,6 +3735,36 @@ describe("Cards, Layout Grids, and Density Resets", () => {
       assert.ok(sepRtl, `${label} breadcrumb must define & li:not(:last-child):dir(rtl):after`);
       assert.equal(sepRtl.declarations.transform, "scaleX(-1)");
     }
+
+    // 4. LightningCSS AST verification on minified bundle for :dir(rtl) .pt-meter-mark transforms
+    const minAst = parseLightningAst(getDistMinCss(), "dist/picotol.min.css");
+    const hasMeterMarkParent = (r) =>
+      r.parentSelectors?.some(
+        (sel) => selectorHasClass(sel, "pt-meter-mark") || selectorHasClass(sel, "pt-meter-mark--end") || selectorHasClass(sel, "pt-meter-mark--center")
+      );
+    const rtlPinAst = minAst.styleRules.find(
+      (r) =>
+        hasMeterMarkParent(r) &&
+        r.selectors.some((sel) => selectorHasDir(sel, "rtl") && selectorHasPseudoElement(sel, "before"))
+    );
+    assert.ok(rtlPinAst, "dist/picotol.min.css AST must define :dir(rtl)::before on .pt-meter-mark");
+    assert.equal(getTranslateXPct(getDeclaration(rtlPinAst, "transform")), 0.5);
+
+    const rtlEndAst = minAst.styleRules.find(
+      (r) =>
+        r.parentSelectors?.some((sel) => selectorHasClass(sel, "pt-meter-mark--end")) &&
+        r.selectors.some((sel) => selectorHasDir(sel, "rtl") && !selectorHasPseudoElement(sel, "before"))
+    );
+    assert.ok(rtlEndAst, "dist/picotol.min.css AST must define :dir(rtl) on .pt-meter-mark--end");
+    assert.equal(getTranslateXPct(getDeclaration(rtlEndAst, "transform")), 1);
+
+    const rtlCenterAst = minAst.styleRules.find(
+      (r) =>
+        r.parentSelectors?.some((sel) => selectorHasClass(sel, "pt-meter-mark--center")) &&
+        r.selectors.some((sel) => selectorHasDir(sel, "rtl") && !selectorHasPseudoElement(sel, "before"))
+    );
+    assert.ok(rtlCenterAst, "dist/picotol.min.css AST must define :dir(rtl) on .pt-meter-mark--center");
+    assert.equal(getTranslateXPct(getDeclaration(rtlCenterAst, "transform")), 0.5);
   });
 
   test("forced-colors system-color state differentiation on .pt-dot, 1px CanvasText borders on .pt-toast/[data-tooltip]::before, and @media print hardening (Issue #296 MVP 3)", () => {

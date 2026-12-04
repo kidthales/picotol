@@ -1,4 +1,4 @@
-/*! @kidthales/picotol v1.0.0-beta.1 | MIT | Paul Tol colours (BSD-3) | Pico CSS v2.1.1 (MIT) */
+/*! @kidthales/picotol v1.0.0-rc.1 | MIT | Paul Tol colours (BSD-3) | Pico CSS v2.1.1 (MIT) */
 @layer picotol.tokens, picotol.reset, picotol.base, picotol.components, picotol.utilities;
 @layer picotol.tokens {
   :root, :host, [data-accent="blue"], :host([data-accent="blue"]) {
@@ -608,6 +608,7 @@
     height: 1.5rem;
     accent-color: var(--pt-primary);
     cursor: pointer;
+    flex-shrink: 0;
     margin: -2px 0 0;
     margin-inline-end: .5rem;
   }
@@ -1636,15 +1637,18 @@
     color: var(--pt-color);
     font-size: var(--pt-font-size-xs, .75em);
     white-space: nowrap;
+    text-overflow: ellipsis;
     vertical-align: middle;
     font-variant-numeric: tabular-nums;
     border-radius: 99px;
     align-items: center;
     gap: .35em;
+    max-width: 100%;
     padding: .125em .5em;
     font-weight: 600;
     line-height: 1;
     display: inline-flex;
+    overflow: hidden;
 
     &:is(.pt-primary, [data-accent]) {
       border-color: var(--pt-primary);
@@ -1782,14 +1786,17 @@
     background-color: var(--pt-surface-subtle);
     color: var(--pt-color);
     white-space: nowrap;
+    text-overflow: ellipsis;
     vertical-align: middle;
     user-select: all;
     align-items: center;
     gap: .35rem;
+    max-width: 100%;
     padding: 2px 6px;
     line-height: 1.25;
     text-decoration: none;
     display: inline-flex;
+    overflow: hidden;
 
     :where([data-density="compact"], .pt-compact, [data-density="tight"], .pt-tight) &, :host([data-density="compact"]) &, :host(.pt-compact) &, :host([data-density="tight"]) &, :host(.pt-tight) & {
       padding-block: 1px;
@@ -1919,6 +1926,8 @@
 
   :where(.pt-btn-icon, .pt-icon-btn) {
     aspect-ratio: 1;
+    min-width: max(24px, 1.5rem);
+    min-height: max(24px, 1.5rem);
     height: calc(1lh + 2 * var(--pt-form-y) + 2px);
     vertical-align: middle;
     justify-content: center;
