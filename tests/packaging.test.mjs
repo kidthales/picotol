@@ -2783,6 +2783,30 @@ ${publishNpmBlock}  publish-gpr:
         expected: "must not run ad-hoc 'npm install'",
       },
       {
+        name: "inline run script flag-first npm -g install outside lockfile",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm -g install npm@11.21.2\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "inline run script flag-first npm --global i outside lockfile",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --global i npm@11.21.2\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "inline run script multi-flag npm --location=global --silent add outside lockfile",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --location=global --silent add some-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
         name: "npm ci without --ignore-scripts in publish-npm (F-02)",
         opts: {
           npmCiRun: "npm ci",
@@ -2832,6 +2856,27 @@ ${publishNpmBlock}  publish-gpr:
           jobEnv: "    env:\n      PUBLISH_KEY: ${{ secrets.PUBLISH_KEY }}\n",
         },
         expected: "must not reference secret 'secrets.PUBLISH_KEY'",
+      },
+      {
+        name: "non-secrets vars.NPM_TOKEN via step.env value",
+        opts: {
+          stepEnv: "        env:\n          CUSTOM_VAR: ${{ vars.NPM_TOKEN }}\n",
+        },
+        expected: "must not reference forbidden token 'NPM_TOKEN' in value",
+      },
+      {
+        name: "non-secrets vars.NODE_AUTH_TOKEN via job.env value",
+        opts: {
+          jobEnv: "    env:\n      CUSTOM_VAR: ${{ vars.NODE_AUTH_TOKEN }}\n",
+        },
+        expected: "must not reference forbidden token 'NODE_AUTH_TOKEN' in value",
+      },
+      {
+        name: "non-secrets vars.NPM_CONFIG_REGISTRY_AUTHTOKEN via workflow.env value",
+        opts: {
+          workflowEnv: "env:\n  CUSTOM_VAR: ${{ vars.NPM_CONFIG_REGISTRY_AUTHTOKEN }}\n",
+        },
+        expected: "must not reference forbidden token 'NPM_CONFIG_*_AUTHTOKEN' in value",
       },
     ];
 
@@ -2960,6 +3005,24 @@ ${publishNpmBlock}  publish-gpr:
     assert.ok(
       driftedSelfRepoErrs.some((e) => e.includes("rules.self-repository.ignore must equal")),
       "Non-bare workflow path in rules.self-repository.ignore must fail auditZizmorConfig"
+    );
+
+    const disabledTrustedErrs = auditZizmorConfig(
+      "rules:\n  use-trusted-publishing:\n    disable: true\n    ignore:\n      - release.yml:179\n  self-repository:\n    ignore:\n      - pages.yml\n      - release.yml\n",
+      liveRelease
+    );
+    assert.ok(
+      disabledTrustedErrs.some((e) => e.includes("rules.use-trusted-publishing.disable must not be true")),
+      "rules.use-trusted-publishing.disable: true alongside narrow pin must fail auditZizmorConfig"
+    );
+
+    const disabledSelfRepoErrs = auditZizmorConfig(
+      "rules:\n  use-trusted-publishing:\n    ignore:\n      - release.yml:179\n  self-repository:\n    disable: true\n    ignore:\n      - pages.yml\n      - release.yml\n",
+      liveRelease
+    );
+    assert.ok(
+      disabledSelfRepoErrs.some((e) => e.includes("rules.self-repository.disable must not be true")),
+      "rules.self-repository.disable: true alongside narrow pin must fail auditZizmorConfig"
     );
 
     // Negative line-drift regression checks via auditZizmorConfig and full Gate 0 auditWorkflows()

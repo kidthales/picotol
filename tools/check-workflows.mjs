@@ -61,10 +61,22 @@ function checkNpmCiIgnoreScripts(step, stepLabel, permDesc, errors) {
 
 function checkForbiddenEnvBindings(envObj, forbiddenKeys, contextLabel, errors) {
   if (!envObj || typeof envObj !== 'object' || Array.isArray(envObj)) return;
-  const upperForbidden = new Set(forbiddenKeys.map((k) => k.toUpperCase()));
+  const upperForbidden = forbiddenKeys.map((k) => k.toUpperCase());
+  const upperForbiddenSet = new Set(upperForbidden);
   for (const key of Object.keys(envObj)) {
-    if (upperForbidden.has(key.toUpperCase()) || /^NPM_CONFIG_.*_AUTHTOKEN$/i.test(key)) {
+    if (upperForbiddenSet.has(key.toUpperCase()) || /^NPM_CONFIG_.*_AUTHTOKEN$/i.test(key)) {
       errors.push(`${contextLabel} must not bind forbidden env '${key}' (tokenless OIDC required).`);
+      continue;
+    }
+    const rawVal = envObj[key];
+    if (rawVal === undefined || rawVal === null) continue;
+    const valStr = String(rawVal);
+    const upperVal = valStr.toUpperCase();
+    const matchedForbidden = upperForbidden.find((fk) => upperVal.includes(fk));
+    if (matchedForbidden || /NPM_CONFIG_[A-Z0-9_]*_AUTHTOKEN/i.test(valStr)) {
+      errors.push(
+        `${contextLabel} env '${key}' must not reference forbidden token '${matchedForbidden || 'NPM_CONFIG_*_AUTHTOKEN'}' in value (tokenless OIDC required).`
+      );
     }
   }
 }
@@ -179,7 +191,7 @@ function auditPublishNpmOidcContract(file, doc, pubNpm, errors) {
           `${stepLabel} must not reference _authToken in run script (CLI flags, npm config, or .npmrc writes forbidden).`
         );
       }
-      if (/\bnpm\s+(?:install|i|add)\b/.test(step.run)) {
+      if (/\bnpm(?:[ \t]+--?[A-Za-z0-9][^\s]*)*[ \t]+(?:install|i|add)\b/.test(step.run)) {
         errors.push(
           `${stepLabel} must not run ad-hoc 'npm install' (use 'npm ci --ignore-scripts' and Node >=24.5.0 bundled npm).`
         );
@@ -217,7 +229,12 @@ export function auditZizmorConfig(zizmorRaw, releaseRaw, errors = []) {
     return errors;
   }
 
-  const trustedIgnore = zizmorDoc?.rules?.['use-trusted-publishing']?.ignore;
+  const trustedRule = zizmorDoc?.rules?.['use-trusted-publishing'];
+  if (trustedRule?.disable === true) {
+    errors.push('.github/zizmor.yml rules.use-trusted-publishing.disable must not be true.');
+  }
+
+  const trustedIgnore = trustedRule?.ignore;
   if (!Array.isArray(trustedIgnore)) {
     errors.push('.github/zizmor.yml must define rules.use-trusted-publishing.ignore array.');
     return errors;
@@ -268,7 +285,12 @@ export function auditZizmorConfig(zizmorRaw, releaseRaw, errors = []) {
     );
   }
 
-  const selfRepoIgnore = zizmorDoc?.rules?.['self-repository']?.ignore;
+  const selfRepoRule = zizmorDoc?.rules?.['self-repository'];
+  if (selfRepoRule?.disable === true) {
+    errors.push('.github/zizmor.yml rules.self-repository.disable must not be true.');
+  }
+
+  const selfRepoIgnore = selfRepoRule?.ignore;
   const expectedSelfRepoIgnore = ['pages.yml', 'release.yml'];
   if (
     !Array.isArray(selfRepoIgnore) ||
