@@ -266,6 +266,98 @@ async function launchHeadlessBrowser(executablePath) {
   }
 }
 
+async function checkMeterLabelCollisions(cdp, context) {
+  return cdp.evaluate(`(() => {
+    const OVERLAP_EPSILON = 0.5;
+    const rectsIntersect = (a, b) => {
+      const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      return ox > OVERLAP_EPSILON && oy > OVERLAP_EPSILON;
+    };
+    const isVisible = (el) => {
+      if (!el || el.closest('[hidden], details:not([open]) > :not(summary)')) return false;
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    const describeEl = (el) => {
+      const tag = el.tagName.toLowerCase();
+      const cls = typeof el.className === 'string' && el.className.trim()
+        ? '.' + el.className.trim().split(/\\s+/).join('.')
+        : '';
+      const txt = (el.textContent || '').trim().slice(0, 30);
+      return tag + cls + (txt ? '("' + txt + '")' : '');
+    };
+    const roundRect = (r) => ({
+      left: Math.round(r.left * 10) / 10,
+      top: Math.round(r.top * 10) / 10,
+      right: Math.round(r.right * 10) / 10,
+      bottom: Math.round(r.bottom * 10) / 10,
+    });
+
+    const labels = Array.from(document.querySelectorAll('.pt-meter-label, .pt-gauge-label, [data-label]'))
+      .filter(isVisible)
+      .map((el) => ({ el, rect: el.getBoundingClientRect() }));
+
+    const labelCollisions = [];
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        if (rectsIntersect(labels[i].rect, labels[j].rect)) {
+          labelCollisions.push({
+            a: describeEl(labels[i].el),
+            b: describeEl(labels[j].el),
+            aRect: roundRect(labels[i].rect),
+            bRect: roundRect(labels[j].rect),
+          });
+        }
+      }
+    }
+
+    const siblingCollisions = [];
+    for (const { el, rect } of labels) {
+      const meter = el.closest('.pt-meter, .pt-gauge');
+      if (!meter) continue;
+      const siblings = new Set();
+      if (meter.previousElementSibling) siblings.add(meter.previousElementSibling);
+      if (meter.nextElementSibling) siblings.add(meter.nextElementSibling);
+      const card = meter.closest('article, .pt-card');
+      if (card) {
+        const body = meter.closest('main, .pt-card-body, [data-card-body]');
+        if (body && body.parentElement === card) {
+          if (body.previousElementSibling) siblings.add(body.previousElementSibling);
+          if (body.nextElementSibling) siblings.add(body.nextElementSibling);
+        }
+        for (const child of card.children) {
+          if (child === meter || child === body) continue;
+          if (child.matches('header, footer, .pt-card-header, .pt-card-footer')) {
+            siblings.add(child);
+          }
+        }
+      }
+      for (const sibling of siblings) {
+        if (!isVisible(sibling)) continue;
+        const sibRect = sibling.getBoundingClientRect();
+        if (rectsIntersect(rect, sibRect)) {
+          siblingCollisions.push({
+            label: describeEl(el),
+            sibling: describeEl(sibling),
+            labelRect: roundRect(rect),
+            siblingRect: roundRect(sibRect),
+          });
+        }
+      }
+    }
+
+    return {
+      context: ${JSON.stringify(context)},
+      labelsChecked: labels.length,
+      labelCollisions,
+      siblingCollisions,
+    };
+  })()`);
+}
+
 async function runLayoutChecks(cdp, baseUrl) {
   const consoleErrors = [];
   const runtimeExceptions = [];
@@ -389,6 +481,13 @@ async function runLayoutChecks(cdp, baseUrl) {
     failures.push(`RTL .pt-meter-mark labels out of bounds (desktop): ${JSON.stringify(rtlMeterDesktop)}`);
   }
 
+  const meterLabelCollisions = [];
+  await cdp.evaluate(`document.documentElement.dir = 'ltr'; void document.documentElement.offsetHeight;`);
+  meterLabelCollisions.push(await checkMeterLabelCollisions(cdp, '1280px-ltr'));
+  await cdp.evaluate(`document.documentElement.dir = 'rtl'; void document.documentElement.offsetHeight;`);
+  meterLabelCollisions.push(await checkMeterLabelCollisions(cdp, '1280px-rtl'));
+  await cdp.evaluate(`document.documentElement.dir = 'ltr'; void document.documentElement.offsetHeight;`);
+
   // 3. 320px LTR Reflow
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width: 320,
@@ -437,6 +536,7 @@ async function runLayoutChecks(cdp, baseUrl) {
       `320px LTR reflow failed: scrollWidth=${ltr320.scrollWidth}, offenders=${JSON.stringify(ltr320.offenders)}`
     );
   }
+  meterLabelCollisions.push(await checkMeterLabelCollisions(cdp, '320px-ltr'));
 
   // 4. 320px RTL Reflow + RTL .pt-meter-mark label bounds
   const rtl320 = await cdp.evaluate(`(() => {
@@ -473,6 +573,14 @@ async function runLayoutChecks(cdp, baseUrl) {
   }
   if (rtl320.rtlMarksOutOfBounds.length > 0) {
     failures.push(`320px RTL .pt-meter-mark labels out of bounds: ${JSON.stringify(rtl320.rtlMarksOutOfBounds)}`);
+  }
+  meterLabelCollisions.push(await checkMeterLabelCollisions(cdp, '320px-rtl'));
+  await cdp.evaluate(`document.documentElement.dir = 'ltr'; void document.documentElement.offsetHeight;`);
+  report.meterLabelCollisions = meterLabelCollisions;
+  for (const audit of meterLabelCollisions) {
+    if (audit.labelsChecked === 0 || audit.labelCollisions.length > 0 || audit.siblingCollisions.length > 0) {
+      failures.push(`Meter label collision check failed (${audit.context}): ${JSON.stringify(audit)}`);
+    }
   }
 
   // 5. Shadow DOM :host(...) custom property resolution
