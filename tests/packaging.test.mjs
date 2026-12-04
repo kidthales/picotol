@@ -2092,8 +2092,8 @@ jobs:
     const notifyStep = (releaseDoc.jobs?.notify?.steps || []).find((s) => typeof s?.run === "string");
     assert.equal(
       String(notifyStep?.env?.SHA || "").replace(/\s+/g, ""),
-      "${{needs.tag-guard.outputs.sha||github.sha}}",
-      "release.yml notify must use verified tag-guard sha with github.sha fallback"
+      "${{needs.tag-guard.outputs.sha||'unverified'}}",
+      "release.yml notify must use verified tag-guard sha with 'unverified' fallback"
     );
 
     // 4. Live release.yml pre-release (--tag next) vs stable (--tag latest) routing
@@ -2374,7 +2374,7 @@ jobs:
           .replace("    outputs:\n      sha: ${{ steps.verify-tag.outputs.sha }}\n", "")
           .replace('TAG_COMMIT=$(git rev-parse --verify --quiet "refs/tags/${TAG}^{commit}" || true)', 'TAG_COMMIT="skip"')
           .replace('echo "sha=${HEAD_COMMIT}" >> "$GITHUB_OUTPUT"', 'echo "skipped"')
-          .replace("SHA: ${{ needs.tag-guard.outputs.sha || github.sha }}", "SHA: ${{ github.sha }}"),
+          .replace("SHA: ${{ needs.tag-guard.outputs.sha || 'unverified' }}", "SHA: ${{ github.sha }}"),
       },
       (tempRoot) => {
         const errs = auditWorkflows(tempRoot);
@@ -2518,6 +2518,27 @@ jobs:
           "Must allow multi-line 'npm ci \\\\n --ignore-scripts'"
         );
       }
+    );
+
+    // 6n. F-16: notify SHA fallback must use 'unverified' (not github.sha) and preserve full "unverified" in jq embed
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replace(
+          "SHA: ${{ needs.tag-guard.outputs.sha || 'unverified' }}",
+          "SHA: ${{ needs.tag-guard.outputs.sha || github.sha }}"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        assert.ok(
+          errs.some((e) => e.includes("release.yml notify job must pass")),
+          "Must reject notify falling back to github.sha instead of 'unverified'"
+        );
+      }
+    );
+    assert.ok(
+      baseReleaseYml.includes('if $sha == "unverified" then $sha else ($sha | .[0:7]) end'),
+      'release.yml notify jq embed must preserve full "unverified" without .[0:7] truncation'
     );
   });
 
@@ -2689,7 +2710,7 @@ ${publishNpmBlock}  publish-gpr:
           ASSETS_STATUS: \${{ needs.attach-assets.result || 'skipped' }}
           RELEASE_TAG: \${{ github.event.release.tag_name || inputs.tag }}
           REF_NAME: \${{ github.ref_name }}
-          SHA: \${{ needs.tag-guard.outputs.sha || github.sha }}
+          SHA: \${{ needs.tag-guard.outputs.sha || 'unverified' }}
         run: |
           TAG_NAME="\${RELEASE_TAG:-\$REF_NAME}"
           jq -n --arg tag "$TAG_NAME" '{tag: $tag}'

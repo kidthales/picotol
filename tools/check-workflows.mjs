@@ -27,7 +27,7 @@ const EXPECTED_TAG_GUARD_SHA_REF = '${{needs.tag-guard.outputs.sha}}';
 const EXPECTED_RELEASE_TAG_ENV = '${{github.event.release.tag_name||inputs.tag}}';
 const EXPECTED_REF_NAME_ENV = '${{github.ref_name}}';
 const EXPECTED_CI_CALL_CHECKOUT_REF = "${{inputs.ref||''}}";
-const EXPECTED_NOTIFY_SHA_ENV = '${{needs.tag-guard.outputs.sha||github.sha}}';
+const EXPECTED_NOTIFY_SHA_ENV = "${{needs.tag-guard.outputs.sha||'unverified'}}";
 
 function normalizeExpr(value) {
   return typeof value === 'string' ? value.replace(/\s+/g, '') : '';
@@ -858,7 +858,7 @@ export function auditWorkflows(rootDir = ROOT, options = {}) {
             errors.push('release.yml notify job must pass --arg tag "$TAG_NAME" to jq.');
           }
           if (normalizeExpr(notifyTagStep.env?.SHA) !== EXPECTED_NOTIFY_SHA_ENV) {
-            errors.push("release.yml notify job must pass 'SHA: ${{ needs.tag-guard.outputs.sha || github.sha }}'.");
+            errors.push("release.yml notify job must pass 'SHA: ${{ needs.tag-guard.outputs.sha || 'unverified' }}'.");
           }
         }
       }

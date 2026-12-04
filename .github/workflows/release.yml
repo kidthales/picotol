@@ -281,7 +281,7 @@ jobs:
           REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
-          SHA: ${{ needs.tag-guard.outputs.sha || github.sha }}
+          SHA: ${{ needs.tag-guard.outputs.sha || 'unverified' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           TAG_NAME="${RELEASE_TAG:-$REF_NAME}"
@@ -316,7 +316,7 @@ jobs:
                 fields: [
                   { name: "Repository", value: $repo, inline: true },
                   { name: "Tag / Ref", value: $tag, inline: true },
-                  { name: "Commit", value: ($sha | .[0:7]), inline: true },
+                  { name: "Commit", value: (if $sha == "unverified" then $sha else ($sha | .[0:7]) end), inline: true },
                   { name: "npm Registry", value: $npm, inline: true },
                   { name: "GitHub Packages", value: $gpr, inline: true },
                   { name: "Asset Bundle", value: $assets, inline: true }
