@@ -971,6 +971,22 @@ describe("Bundle Size, Compression Budgets, and Layered Builds", () => {
     });
     assert.ok(cffDrift.some((e) => e.includes("CITATION.cff version")));
 
+    // 2b-ii. CITATION.cff empty/invalid top-level YAML scalar lines
+    const cffEmptyVersion = withParityFixture((dir) => {
+      fs.writeFileSync(path.join(dir, "CITATION.cff"), "cff-version: 1.2.0\nversion:\ndate-released: 2026-11-15\n");
+    });
+    assert.ok(cffEmptyVersion.some((e) => e.includes('CITATION.cff is missing top-level "version:"')));
+
+    const cffInvalidDate = withParityFixture((dir, { ver }) => {
+      fs.writeFileSync(path.join(dir, "CITATION.cff"), `cff-version: 1.2.0\nversion: ${ver}\ndate-released:\n2026-11-15\n`);
+    });
+    assert.ok(cffInvalidDate.some((e) => e.includes('CITATION.cff is missing or has invalid top-level "date-released:"')));
+
+    const cffBadDateFormat = withParityFixture((dir, { ver }) => {
+      fs.writeFileSync(path.join(dir, "CITATION.cff"), `cff-version: 1.2.0\nversion: ${ver}\ndate-released: 2026/11/15\n`);
+    });
+    assert.ok(cffBadDateFormat.some((e) => e.includes('CITATION.cff is missing or has invalid top-level "date-released:"')));
+
     // 2c. dist/sri.json version drift, disk integrity mismatch, and directory entry guard (no EISDIR)
     const sriDrift = withParityFixture((dir) => {
       const sriPath = path.join(dir, "dist", "sri.json");

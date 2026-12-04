@@ -859,7 +859,7 @@ export function lintManifestVersions(rootDir = ROOT) {
     errors.push('[version] Required manifest missing: CITATION.cff');
   } else if (assertJailedRegularFile(cffPath, rootDir, 'version', 'CITATION.cff', errors)) {
     const cffRaw = fs.readFileSync(cffPath, 'utf8');
-    const cffMatch = cffRaw.match(/^version:\s*([^\r\n]+)$/m);
+    const cffMatch = cffRaw.match(/^version:[ \t]*([^\r\n]+)$/m);
     if (!cffMatch) {
       errors.push('[version] CITATION.cff is missing top-level "version:" field');
     } else {
@@ -867,6 +867,10 @@ export function lintManifestVersions(rootDir = ROOT) {
       if (cffVersion !== targetVersion) {
         errors.push(`[version] CITATION.cff version "${cffVersion}" does not match package.json "${targetVersion}"`);
       }
+    }
+    const cffDateMatch = cffRaw.match(/^date-released:[ \t]*(\d{4}-\d{2}-\d{2})$/m);
+    if (!cffDateMatch) {
+      errors.push('[version] CITATION.cff is missing or has invalid top-level "date-released:" field (expected YYYY-MM-DD)');
     }
   }
 
