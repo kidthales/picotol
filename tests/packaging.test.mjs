@@ -2450,6 +2450,75 @@ jobs:
         }
       }
     );
+
+    // 6m. F-14: Backslash line-continuation normalization in checkNpmCiIgnoreScripts & run: scanners
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: |\n          npm \\\n            ci"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+          assert.ok(
+            errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+            `Must reject ${privJob} multi-line 'npm \\\\n ci' without --ignore-scripts`
+          );
+        }
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: |\n          # harmless comment \\\n          npm ci"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+          assert.ok(
+            errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+            `Must reject ${privJob} npm ci following a comment line ending with backslash`
+          );
+        }
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replace(
+          "run: npm run build",
+          "run: |\n          npm \\\n            test"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        assert.ok(
+          errs.some((e) => e.includes("release.yml invokes forbidden verification command in 'run:'")),
+          "Must reject multi-line 'npm \\\\n test' in run: scanner"
+        );
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: |\n          npm ci \\\n            --ignore-scripts"
+        ),
+      },
+      (tempRoot) => {
+        assert.deepEqual(
+          auditWorkflows(tempRoot),
+          [],
+          "Must allow multi-line 'npm ci \\\\n --ignore-scripts'"
+        );
+      }
+    );
   });
 
   test("auditWorkflows enforces publish-npm tokenless OIDC invariants (positive and negative) (Issue #242)", (t) => {

@@ -46,9 +46,37 @@ function stepHasReleaseTagEnv(step) {
 const FORBIDDEN_RUN_PATTERN = /\b(npm\s+(test|t|tst|run\s+test|run\s+lint|run\s+check:budgets|pack)|node\s+--test)\b/;
 export const FORBIDDEN_NPM_OIDC_ENV_KEYS = ['NODE_AUTH_TOKEN', 'NPM_TOKEN', 'NPM_CONFIG__AUTHTOKEN'];
 
+function splitRunLines(runScript) {
+  if (typeof runScript !== 'string') return [];
+  const physicalLines = runScript.split(/\r?\n/);
+  const logicalLines = [];
+  let current = '';
+  for (const rawLine of physicalLines) {
+    const trimmed = rawLine.trim();
+    if (!current && trimmed.startsWith('#')) {
+      continue;
+    }
+    if (current) {
+      current += ' ' + rawLine.replace(/^[ \t]+/, '');
+    } else {
+      current = rawLine;
+    }
+    if (/\\$/.test(current)) {
+      current = current.slice(0, -1);
+    } else {
+      logicalLines.push(current);
+      current = '';
+    }
+  }
+  if (current) {
+    logicalLines.push(current);
+  }
+  return logicalLines;
+}
+
 function checkNpmCiIgnoreScripts(step, stepLabel, permDesc, errors) {
   if (!step || typeof step !== 'object' || typeof step.run !== 'string') return;
-  for (const rawLine of step.run.split(/\r?\n/)) {
+  for (const rawLine of splitRunLines(step.run)) {
     const line = rawLine.trim();
     if (!line || line.startsWith('#')) continue;
     if (/\bnpm\s+ci\b/.test(line) && !/(?:^|\s)--ignore-scripts(?=\s|$)/.test(line)) {
@@ -199,7 +227,7 @@ function auditPublishNpmOidcContract(file, doc, pubNpm, errors) {
       if (!(perms && typeof perms === 'object' && !Array.isArray(perms) && perms['id-token'] === 'write')) {
         checkNpmCiIgnoreScripts(step, stepLabel, 'id-token: write', errors);
       }
-      for (const rawLine of step.run.split(/\r?\n/)) {
+      for (const rawLine of splitRunLines(step.run)) {
         const line = rawLine.trim();
         if (!line || line.startsWith('#')) continue;
         if (/\b(?:npx|npm\s+(?:exec|rebuild))\b/.test(line)) {
@@ -541,7 +569,7 @@ export function auditWorkflows(rootDir = ROOT, options = {}) {
             errors.push(`${file} step '${step.name || 'unnamed'}' contains unescaped \${{ ... }} expression inside 'run:' script block (potential script injection). Pass values via 'env:' instead.`);
           }
 
-          for (const line of runScript.split(/\r?\n/)) {
+          for (const line of splitRunLines(runScript)) {
             const trimmedLine = line.trim();
             if (!trimmedLine || trimmedLine.startsWith('#')) continue;
 
