@@ -33,6 +33,7 @@ import {
 } from "./helpers/tokens.mjs";
 import {
   parseLightningAst,
+  selectorHasComponent,
   selectorHasClass,
   selectorHasType,
   selectorHasAttribute,
@@ -633,7 +634,7 @@ describe("Component Semantics and Non-Text Affordances", () => {
         const effective = entry.selectors.flatMap((sel) => {
           if (parentEffective) {
             return parentEffective.map((p) => {
-              const hasNesting = sel.some((c) => c.type === "nesting");
+              const hasNesting = selectorHasComponent(sel, (c) => c.type === "nesting");
               const s = serializeAstSelector(sel, p);
               return hasNesting ? s : `${p} ${s}`;
             });

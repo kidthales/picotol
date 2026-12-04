@@ -857,7 +857,7 @@ export function lintManifestVersions(rootDir = ROOT) {
   const cffPath = path.join(rootDir, 'CITATION.cff');
   if (assertJailedRegularFile(cffPath, rootDir, 'version', 'CITATION.cff', errors, '[version] Required manifest missing: CITATION.cff')) {
     const cffRaw = fs.readFileSync(cffPath, 'utf8');
-    const cffMatch = cffRaw.match(/^version:[ \t]*([^\r\n]+)$/m);
+    const cffMatch = cffRaw.match(/^version:[ \t]*(\S[^\r\n]*)$/m);
     if (!cffMatch) {
       errors.push('[version] CITATION.cff is missing top-level "version:" field');
     } else {

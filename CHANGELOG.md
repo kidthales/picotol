@@ -24,7 +24,7 @@ Third `v1.0.0` pre-release and feature-frozen release candidate (`@kidthales/pic
 - Eliminated `details.pt-dropdown > ul > li > a` double-padding/hover duplication, added `width: 100%` for dropdown `<button>` items, enforced `>= 24x24px` target sizing on `.pt-copy-pill`, `.pt-btn-icon.pt-small`, and checkboxes, and fixed `320px` `.pt-copy-pill` reflow while removing misleading pointer/press styles on static `.pt-chip` elements (#296, #298).
 - Added `:dir(rtl)` positioning and label alignment for `.pt-meter-mark` and case-insensitive `[aria-label="breadcrumb" i]` RTL separator mirroring (#296).
 - Hardened `.pt-dot`, `.pt-toast`, and `[data-tooltip]::before` under `@media (forced-colors: active)`, reset `[data-theme="dark"]` subtrees to `color-scheme: light` in `@media print` (avoiding duplicated token hex overrides), and hid `.pt-toast` when printing (#296).
-- Reserved top/bottom block margins on `:where(.pt-meter):has(...)` for protruding `.pt-meter-label` / `.pt-gauge-label` / `[data-label]` pins in `src/components.css`, staggered `#rtl`'s `80% Center` `.pt-meter-mark` pin to `data-placement="bottom"`, and removed obsolete inline `style="margin-top: ..."` showcase workarounds in `tools/generate-demo.mjs` (#321).
+- Reserved top/bottom block margins on `:where(.pt-meter:has(...))` for protruding `.pt-meter-label` / `.pt-gauge-label` / `[data-label]` pins in `src/components.css`, staggered `#rtl`'s `80% Center` `.pt-meter-mark` pin to `data-placement="bottom"`, and removed obsolete inline `style="margin-top: ..."` showcase workarounds in `tools/generate-demo.mjs` (#321).
 
 ## [1.0.0-beta.1] - 2026-12-01
 

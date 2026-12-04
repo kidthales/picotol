@@ -2940,7 +2940,15 @@ describe('Deterministic Version Sync CLI (Issue #290)', () => {
       /missing top-level "version:"/
     );
     assert.throws(
+      () => updateCitationCffContent('cff-version: 1.2.0\nversion:   \ndate-released: 2026-11-06\n', '1.0.0', '2026-11-15'),
+      /missing top-level "version:"/
+    );
+    assert.throws(
       () => updateCitationCffContent('cff-version: 1.2.0\nversion: 0.7.0\ndate-released:\nlicense: MIT\n', '1.0.0', '2026-11-15'),
+      /missing top-level "date-released:"/
+    );
+    assert.throws(
+      () => updateCitationCffContent('cff-version: 1.2.0\nversion: 0.7.0\ndate-released:   \nlicense: MIT\n', '1.0.0', '2026-11-15'),
       /missing top-level "date-released:"/
     );
 

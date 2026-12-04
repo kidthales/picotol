@@ -971,11 +971,16 @@ describe("Bundle Size, Compression Budgets, and Layered Builds", () => {
     });
     assert.ok(cffDrift.some((e) => e.includes("CITATION.cff version")));
 
-    // 2b-ii. CITATION.cff empty/invalid top-level YAML scalar lines
+    // 2b-ii. CITATION.cff empty/invalid top-level YAML scalar lines (including trailing spaces)
     const cffEmptyVersion = withParityFixture((dir) => {
       fs.writeFileSync(path.join(dir, "CITATION.cff"), "cff-version: 1.2.0\nversion:\ndate-released: 2026-11-15\n");
     });
     assert.ok(cffEmptyVersion.some((e) => e.includes('CITATION.cff is missing top-level "version:"')));
+
+    const cffTrailingSpacesVersion = withParityFixture((dir) => {
+      fs.writeFileSync(path.join(dir, "CITATION.cff"), "cff-version: 1.2.0\nversion:   \ndate-released: 2026-11-15\n");
+    });
+    assert.ok(cffTrailingSpacesVersion.some((e) => e.includes('CITATION.cff is missing top-level "version:"')));
 
     const cffInvalidDate = withParityFixture((dir, { ver }) => {
       fs.writeFileSync(path.join(dir, "CITATION.cff"), `cff-version: 1.2.0\nversion: ${ver}\ndate-released:\n2026-11-15\n`);
@@ -2520,6 +2525,78 @@ jobs:
       }
     );
 
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: |\n          echo --ignore-scripts \\\\\n          npm ci"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+          assert.ok(
+            errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+            `Must reject ${privJob} npm ci preceded by an even-backslash line (literal \\\\, not continuation)`
+          );
+        }
+      }
+    );
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: |\n          np\\\n          m ci"
+        ),
+      },
+      (tempRoot) => {
+        const errs = auditWorkflows(tempRoot);
+        for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+          assert.ok(
+            errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+            `Must reject ${privJob} POSIX \\<newline> spliced 'np\\\\nm ci' without --ignore-scripts`
+          );
+        }
+      }
+    );
+
+    for (const flagFirstCi of ["npm --silent ci", "npm --prefix /tmp ci"]) {
+      withTempWorkflows(
+        {
+          "release.yml": baseReleaseYml.replaceAll(
+            "run: npm ci --ignore-scripts",
+            `run: ${flagFirstCi}`
+          ),
+        },
+        (tempRoot) => {
+          const errs = auditWorkflows(tempRoot);
+          for (const privJob of ["publish-npm", "publish-gpr", "attach-assets"]) {
+            assert.ok(
+              errs.some((e) => e.includes(`release.yml ${privJob} step 'Install dependencies' must pass '--ignore-scripts' to 'npm ci'`)),
+              `Must reject ${privJob} flag-first '${flagFirstCi}' without --ignore-scripts`
+            );
+          }
+        }
+      );
+    }
+
+    withTempWorkflows(
+      {
+        "release.yml": baseReleaseYml.replaceAll(
+          "run: npm ci --ignore-scripts",
+          "run: npm --prefix /tmp ci --ignore-scripts"
+        ),
+      },
+      (tempRoot) => {
+        assert.deepEqual(
+          auditWorkflows(tempRoot),
+          [],
+          "Must allow flag-first 'npm --prefix /tmp ci --ignore-scripts'"
+        );
+      }
+    );
+
     // 6n. F-16: notify SHA fallback must use 'unverified' (not github.sha) and preserve full "unverified" in jq embed
     withTempWorkflows(
       {
@@ -2895,6 +2972,45 @@ ${publishNpmBlock}  publish-gpr:
             'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --location=global --silent add some-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
         },
         expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "inline run script multi-line backslash npm -g \\\\n install outside lockfile",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm -g \\\n            install evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "inline run script flag-value pair npm --prefix /tmp install outside lockfile",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --prefix /tmp install evil-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "npm --silent exec lifecycle execution in publish-npm",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --silent exec some-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run 'npm --silent exec some-pkg'",
+      },
+      {
+        name: "npm --prefix /tmp rebuild lifecycle execution in publish-npm",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --prefix /tmp rebuild\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run 'npm --prefix /tmp rebuild'",
+      },
+      {
+        name: "non-secrets scoped registry npm_config_//registry.npmjs.org/:_authToken in step.env value",
+        opts: {
+          stepEnv: "        env:\n          CUSTOM_VAR: ${{ vars['npm_config_//registry.npmjs.org/:_authToken'] }}\n",
+        },
+        expected: "must not reference forbidden token 'NPM_CONFIG_*_AUTHTOKEN' in value",
       },
       {
         name: "npm ci without --ignore-scripts in publish-npm (F-02)",
