@@ -657,13 +657,27 @@ test('doc-lint: reject nested or corrupted code fence openers within markdown co
 });
 
 test('doc-lint: guard against stale SRON URLs and broken README badge targets (Issue #292)', () => {
-  // 1. Zero stale personal.sron.nl URLs across active attribution manifests and docs
+  // 1. Zero stale personal.sron.nl URLs across active attribution manifests, root governance docs, and docs/**
   const docFiles = fs
-    .readdirSync(path.join(ROOT, 'docs'))
-    .filter((f) => f.endsWith('.md'))
-    .sort()
-    .map((f) => `docs/${f}`);
-  const activeFiles = ['NOTICE', 'CITATION.cff', 'README.md', 'CHANGELOG.md', 'package.json', ...docFiles];
+    .readdirSync(path.join(ROOT, 'docs'), { recursive: true })
+    .filter((f) => f.endsWith('.md') && fs.statSync(path.join(ROOT, 'docs', f)).isFile())
+    .map((f) => `docs/${f.replace(/\\/g, '/')}`)
+    .sort();
+  assert.ok(
+    docFiles.some((f) => f.startsWith('docs/adr/')),
+    'Recursive docs/ scan must include nested docs/adr/*.md files'
+  );
+  const activeFiles = [
+    'NOTICE',
+    'CITATION.cff',
+    'README.md',
+    'CHANGELOG.md',
+    'CONTRIBUTING.md',
+    'SECURITY.md',
+    'CODE_OF_CONDUCT.md',
+    'package.json',
+    ...docFiles,
+  ];
 
   const staleErrors = [];
   for (const relPath of activeFiles) {
