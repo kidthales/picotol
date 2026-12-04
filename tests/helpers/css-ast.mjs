@@ -1,0 +1,188 @@
+// Deterministic LightningCSS AST parser and query helpers for unit/integration tests.
+import { transform } from "lightningcss";
+
+function serializeMediaQuery(mediaList) {
+  if (!mediaList?.mediaQueries) return null;
+  return mediaList.mediaQueries
+    .map((mq) => {
+      if (mq.mediaType && !mq.condition) return mq.mediaType;
+      if (mq.condition?.type === "feature") {
+        const f = mq.condition.value;
+        if (f.type === "plain") {
+          const val = f.value?.value ?? f.value?.type ?? "";
+          return `${f.name}: ${val}`;
+        }
+        return f.name ?? f.type ?? "feature";
+      }
+      return mq.mediaType || "media";
+    })
+    .join(", ");
+}
+
+function walkRules(rules, ctx, out) {
+  for (const rule of rules) {
+    if (rule.type === "layer-statement") {
+      out.layerStatements.push(rule.value.names.map((parts) => parts.join(".")));
+      continue;
+    }
+    if (rule.type === "layer-block") {
+      const layerName = rule.value.name.join(".");
+      out.layerBlocks.push({ name: layerName, rules: rule.value.rules });
+      walkRules(rule.value.rules, { ...ctx, layer: layerName }, out);
+      continue;
+    }
+    if (rule.type === "media") {
+      const mediaCond = serializeMediaQuery(rule.value.query);
+      walkRules(rule.value.rules, { ...ctx, media: mediaCond }, out);
+      continue;
+    }
+    if (rule.type === "style") {
+      const decls = [
+        ...(rule.value.declarations?.declarations ?? []),
+        ...(rule.value.declarations?.importantDeclarations ?? []).map((d) => ({ ...d, important: true })),
+      ];
+      const entry = {
+        selectors: rule.value.selectors,
+        declarations: decls,
+        rules: rule.value.rules ?? [],
+        layer: ctx.layer,
+        media: ctx.media,
+        parentSelectors: ctx.parentSelectors,
+      };
+      out.styleRules.push(entry);
+      if (entry.rules.length > 0) {
+        walkRules(entry.rules, { ...ctx, parentSelectors: entry.selectors }, out);
+      }
+    }
+  }
+}
+
+export function parseLightningAst(css, filename = "bundle.css") {
+  let stylesheet = null;
+  transform({
+    filename,
+    code: Buffer.from(css, "utf8"),
+    visitor: {
+      StyleSheet(ss) {
+        stylesheet = ss;
+      },
+    },
+  });
+  const out = {
+    rules: stylesheet?.rules ?? [],
+    layerStatements: [],
+    layerBlocks: [],
+    styleRules: [],
+  };
+  walkRules(out.rules, { layer: null, media: null, parentSelectors: null }, out);
+  return out;
+}
+
+export function selectorHasComponent(selector, predicate) {
+  for (const comp of selector) {
+    if (predicate(comp)) return true;
+    if (comp.selectors && Array.isArray(comp.selectors)) {
+      const nestedList = Array.isArray(comp.selectors[0]) ? comp.selectors : [comp.selectors];
+      for (const nestedSel of nestedList) {
+        if (selectorHasComponent(nestedSel, predicate)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function selectorHasClass(selector, className) {
+  return selectorHasComponent(selector, (c) => c.type === "class" && c.name === className);
+}
+
+export function selectorHasType(selector, tagName) {
+  return selectorHasComponent(selector, (c) => c.type === "type" && c.name === tagName);
+}
+
+export function selectorHasAttribute(selector, attrName, attrVal) {
+  return selectorHasComponent(
+    selector,
+    (c) =>
+      c.type === "attribute" &&
+      c.name === attrName &&
+      (attrVal === undefined || c.operation?.value === attrVal)
+  );
+}
+
+export function selectorHasPseudoClass(selector, kind, predicate) {
+  return selectorHasComponent(
+    selector,
+    (c) => c.type === "pseudo-class" && c.kind === kind && (!predicate || predicate(c))
+  );
+}
+
+export function selectorHasPseudoElement(selector, kind) {
+  return selectorHasComponent(
+    selector,
+    (c) => c.type === "pseudo-element" && (c.kind === kind || (c.kind === "custom" && c.name === kind))
+  );
+}
+
+export function selectorHasHost(selector, innerPredicate) {
+  return selectorHasPseudoClass(selector, "host", (c) => {
+    if (!innerPredicate) return true;
+    if (innerPredicate === "bare") return c.selectors === null;
+    return Array.isArray(c.selectors) && innerPredicate(c.selectors);
+  });
+}
+
+export function selectorHasDir(selector, direction) {
+  return selectorHasPseudoClass(selector, "dir", (c) => c.direction === direction);
+}
+
+export function getDeclaration(rule, property) {
+  return (
+    rule.declarations.find(
+      (d) =>
+        d.property === property ||
+        (d.property === "unparsed" && d.value?.propertyId?.property === property) ||
+        (d.property === "custom" && d.value?.name === property)
+    ) ?? null
+  );
+}
+
+export function getCustomProperty(rule, name) {
+  return rule.declarations.find((d) => d.property === "custom" && d.value?.name === name) ?? null;
+}
+
+export function hasMaxDimensionPx(decl, pxValue) {
+  if (!decl) return false;
+  const lp = decl.value;
+  if (lp?.type === "length-percentage" && lp.value?.type === "dimension") {
+    return lp.value.value?.unit === "px" && lp.value.value?.value === pxValue;
+  }
+  if (lp?.type === "length-percentage" && lp.value?.type === "calc") {
+    const fn = lp.value.value;
+    if (fn?.type === "function" && fn.value?.type === "max" && Array.isArray(fn.value.value)) {
+      return fn.value.value.some(
+        (arg) =>
+          arg.type === "value" &&
+          arg.value?.type === "dimension" &&
+          arg.value.value?.unit === "px" &&
+          arg.value.value?.value === pxValue
+      );
+    }
+  }
+  return false;
+}
+
+export function getTranslateXPct(decl) {
+  if (!decl || decl.property !== "transform" || !Array.isArray(decl.value)) return null;
+  for (const fn of decl.value) {
+    if (fn.type === "translate" && Array.isArray(fn.value)) {
+      const x = fn.value[0];
+      if (x?.type === "percentage") return x.value;
+      if (x?.type === "dimension" && x.value?.value === 0) return 0;
+    }
+    if (fn.type === "translateX") {
+      if (fn.value?.type === "percentage") return fn.value.value;
+      if (fn.value?.type === "dimension" && fn.value?.value?.value === 0) return 0;
+    }
+  }
+  return null;
+}

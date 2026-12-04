@@ -35,6 +35,13 @@ import {
   getLayerCss,
   getLayerMinCss,
 } from "./helpers/fixtures.mjs";
+import {
+  parseLightningAst,
+  selectorHasClass,
+  selectorHasType,
+  selectorHasAttribute,
+  selectorHasPseudoClass,
+} from "./helpers/css-ast.mjs";
 
 const pkg = getPackageJson();
 
@@ -518,25 +525,22 @@ describe("Bundle Size, Compression Budgets, and Layered Builds", () => {
     assert.equal(layerCss, fullCss, "dist/picotol.layer.css must emit identical output to dist/picotol.css per ADR 0001");
     assert.equal(layerMinCss, fullMinCss, "dist/picotol.layer.min.css must emit identical output to dist/picotol.min.css per ADR 0001");
 
-    assert.ok(
-      layerCss.includes("@layer picotol.tokens, picotol.reset, picotol.base, picotol.components, picotol.utilities;"),
-      "dist/picotol.layer.css must export nested layer definitions preamble"
-    );
-    assert.ok(
-      layerMinCss.includes("@layer picotol.tokens,picotol.reset,picotol.base,picotol.components,picotol.utilities;"),
-      "dist/picotol.layer.min.css must export nested layer definitions preamble"
-    );
-    assert.ok(
-      !layerCss.includes("picotol.legacy") && !layerMinCss.includes("picotol.legacy"),
-      "dist/picotol.layer.css must not contain picotol.legacy"
-    );
-
-    const layers = ["tokens", "reset", "base", "components", "utilities"];
-    for (const layer of layers) {
-      assert.ok(
-        layerMinCss.includes(`@layer picotol.${layer}{`),
-        `Layered minified build must retain inner @layer picotol.${layer}`
+    const expectedLayers = ["picotol.tokens", "picotol.reset", "picotol.base", "picotol.components", "picotol.utilities"];
+    for (const [label, css] of [
+      ["dist/picotol.layer.css", layerCss],
+      ["dist/picotol.layer.min.css", layerMinCss],
+    ]) {
+      const ast = parseLightningAst(css, label);
+      assert.deepEqual(
+        ast.layerStatements[0],
+        expectedLayers,
+        `${label} AST must export nested @layer preamble`
       );
+      const blockNames = ast.layerBlocks.map((b) => b.name);
+      for (const layerName of expectedLayers) {
+        assert.ok(blockNames.includes(layerName), `${label} AST must retain @layer ${layerName}`);
+      }
+      assert.ok(!blockNames.includes("picotol.legacy"), `${label} AST must not contain picotol.legacy`);
     }
 
     const unnamespacedRegex = /@layer\s+(?:legacy|tokens|reset|base|components|utilities)[\s,{]/;
@@ -551,23 +555,35 @@ describe("Bundle Size, Compression Budgets, and Layered Builds", () => {
   });
 
   test("Two-Tier Isolation: Core bundle strictly excludes extended components", () => {
-    const coreContents = [getCoreCss(), getCoreMinCss()];
-    const excludedComponentSelectors = [
-      "dialog:modal",
-      '[role="switch"]',
-      "[role=switch]",
-      "[data-tooltip]",
-      "progress",
-      "details.dropdown",
-    ];
-
-    for (const content of coreContents) {
-      for (const sel of excludedComponentSelectors) {
-        assert.ok(
-          !content.includes(sel),
-          `Core bundle must not contain component selector "${sel}"`
-        );
-      }
+    for (const [label, content] of [
+      ["dist/picotol.core.css", getCoreCss()],
+      ["dist/picotol.core.min.css", getCoreMinCss()],
+    ]) {
+      const ast = parseLightningAst(content, label);
+      assert.ok(
+        !ast.styleRules.some((r) =>
+          r.selectors.some((sel) => selectorHasType(sel, "dialog") && selectorHasPseudoClass(sel, "modal"))
+        ),
+        `${label} AST must not contain dialog:modal`
+      );
+      assert.ok(
+        !ast.styleRules.some((r) => r.selectors.some((sel) => selectorHasAttribute(sel, "role", "switch"))),
+        `${label} AST must not contain [role="switch"]`
+      );
+      assert.ok(
+        !ast.styleRules.some((r) => r.selectors.some((sel) => selectorHasAttribute(sel, "data-tooltip"))),
+        `${label} AST must not contain [data-tooltip]`
+      );
+      assert.ok(
+        !ast.styleRules.some((r) => r.selectors.some((sel) => selectorHasType(sel, "progress"))),
+        `${label} AST must not contain progress`
+      );
+      assert.ok(
+        !ast.styleRules.some((r) =>
+          r.selectors.some((sel) => selectorHasType(sel, "details") && selectorHasClass(sel, "dropdown"))
+        ),
+        `${label} AST must not contain details.dropdown`
+      );
     }
   });
 

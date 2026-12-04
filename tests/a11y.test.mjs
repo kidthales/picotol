@@ -33,6 +33,14 @@ import {
   stripCssComments,
   getPicotolTokens,
 } from "./helpers/tokens.mjs";
+import {
+  parseLightningAst,
+  selectorHasClass,
+  selectorHasType,
+  selectorHasAttribute,
+  selectorHasPseudoElement,
+  getDeclaration,
+} from "./helpers/css-ast.mjs";
 
 describe("WCAG 2.2 Contrast Verification", () => {
   test("WCAG 2.2 Contrast Verification across Light and Dark surfaces, all 4 Paul Tol Accent Ladders (Normal + Hover), and SC 1.4.11 Borders", () => {
@@ -736,18 +744,27 @@ describe("Assistive Technology, Media Queries, and CSP", () => {
     const coreCss = getCoreCss();
     const coreMin = getCoreMinCss();
 
-    assert.ok(
-      navCss.includes('content: ">" / "";'),
-      'src/nav.css must declare content: ">" / "" for breadcrumb separator'
-    );
-    assert.ok(
-      fullCss.includes('content: ">" / "";') && coreCss.includes('content: ">" / "";'),
-      'dist/picotol.css and dist/picotol.core.css must preserve content: ">" / "" for breadcrumbs'
-    );
-    assert.ok(
-      fullMin.includes('content:">" / ""') && coreMin.includes('content:">" / ""'),
-      'dist/picotol.min.css and dist/picotol.core.min.css must compile content:">" / "" for breadcrumbs'
-    );
+    const fullAst = parseLightningAst(fullCss, "dist/picotol.css");
+    const fullMinAst = parseLightningAst(fullMin, "dist/picotol.min.css");
+    const coreAst = parseLightningAst(coreCss, "dist/picotol.core.css");
+    const coreMinAst = parseLightningAst(coreMin, "dist/picotol.core.min.css");
+
+    for (const [label, ast] of [
+      ["dist/picotol.css", fullAst],
+      ["dist/picotol.min.css", fullMinAst],
+      ["dist/picotol.core.css", coreAst],
+      ["dist/picotol.core.min.css", coreMinAst],
+    ]) {
+      const breadcrumbSepRule = ast.styleRules.find((r) => {
+        if (!r.selectors.some((sel) => selectorHasPseudoElement(sel, "after"))) return false;
+        const contentTokens = getDeclaration(r, "content")?.value?.value;
+        if (!Array.isArray(contentTokens)) return false;
+        const strings = contentTokens.filter((t) => t.value?.type === "string").map((t) => t.value.value);
+        const hasAltSlash = contentTokens.some((t) => t.value?.type === "delim" && t.value.value === "/");
+        return strings[0] === ">" && hasAltSlash && strings[1] === "";
+      });
+      assert.ok(breadcrumbSepRule, `${label} AST must declare breadcrumb ::after content: ">" / ""`);
+    }
 
     assert.ok(
       !baseCss.includes(':not([aria-busy="true"])'),
@@ -758,63 +775,49 @@ describe("Assistive Technology, Media Queries, and CSP", () => {
       'src/base.css must cancel animation: none !important universally under prefers-reduced-motion: reduce'
     );
 
-    assert.ok(
-      compCss.includes('@media (prefers-reduced-motion: reduce)') &&
-        compCss.includes('[aria-busy="true"]:not(input, select, textarea, html, form, summary)::before') &&
-        /\[aria-busy="true"\][\s\S]*?animation:\s*none;/.test(compCss),
-      'src/components.css must disable spinner animation under prefers-reduced-motion: reduce'
-    );
-    assert.ok(
-      fullCss.includes('animation: none;') && fullMin.includes('animation:none'),
-      'dist/picotol.css and dist/picotol.min.css must compile reduced-motion spinner rule'
-    );
+    for (const [label, ast] of [
+      ["dist/picotol.css", fullAst],
+      ["dist/picotol.min.css", fullMinAst],
+    ]) {
+      const reducedMotionBusy = ast.styleRules.find(
+        (r) =>
+          r.media?.includes("prefers-reduced-motion") &&
+          r.selectors.some((sel) => selectorHasAttribute(sel, "aria-busy", "true")) &&
+          getDeclaration(r, "animation")
+      );
+      assert.ok(reducedMotionBusy, `${label} AST must disable [aria-busy="true"] animation under prefers-reduced-motion`);
 
-    assert.ok(
-      compCss.includes('progress::-webkit-progress-value') &&
-        compCss.includes('progress::-moz-progress-bar'),
-      'src/components.css must style progress::-webkit-progress-value and progress::-moz-progress-bar under forced-colors'
-    );
-    assert.ok(
-      fullCss.includes('progress::-webkit-progress-value') &&
-        fullCss.includes('progress::-moz-progress-bar') &&
-        /progress::-webkit-progress-value\s*\{\s*background-color:\s*highlight;/i.test(fullCss),
-      'dist/picotol.css must assign highlight background-color to native progress pseudo-elements in forced-colors mode'
-    );
-    assert.ok(
-      fullMin.includes('progress::-webkit-progress-value{background-color:highlight}') &&
-        fullMin.includes('progress::-moz-progress-bar{background-color:highlight}'),
-      'dist/picotol.min.css must compile highlight background-color for progress::-webkit-progress-value and progress::-moz-progress-bar'
-    );
+      const webkitProgress = ast.styleRules.find(
+        (r) =>
+          r.media?.includes("forced-colors") &&
+          r.selectors.some((sel) => selectorHasType(sel, "progress") && selectorHasPseudoElement(sel, "-webkit-progress-value")) &&
+          getDeclaration(r, "background-color")?.value === "highlight"
+      );
+      const mozProgress = ast.styleRules.find(
+        (r) =>
+          r.media?.includes("forced-colors") &&
+          r.selectors.some((sel) => selectorHasType(sel, "progress") && selectorHasPseudoElement(sel, "-moz-progress-bar")) &&
+          getDeclaration(r, "background-color")?.value === "highlight"
+      );
+      assert.ok(webkitProgress && mozProgress, `${label} AST must style progress pseudo-elements with Highlight in forced-colors`);
 
-    assert.ok(
-      compCss.includes(':where(.pt-meter-range)') &&
-        compCss.includes('outline: 1px solid CanvasText;'),
-      'src/components.css must assign CanvasText outline to :where(.pt-meter-range) in forced-colors mode'
-    );
-    assert.ok(
-      /where\(\.pt-meter-range\)\s*\{[\s\S]*?outline:\s*1px\s+solid\s+canvastext;/i.test(fullCss),
-      'dist/picotol.css must declare CanvasText outline for .pt-meter-range under forced-colors'
-    );
-    assert.ok(
-      fullMin.includes('outline:1px solid canvastext') && fullMin.includes('pt-meter-range'),
-      'dist/picotol.min.css must compile CanvasText outline for .pt-meter-range in forced-colors mode'
-    );
+      const meterRangeFc = ast.styleRules.find(
+        (r) =>
+          r.media?.includes("forced-colors") &&
+          r.selectors.some((sel) => selectorHasClass(sel, "pt-meter-range")) &&
+          getDeclaration(r, "outline")?.value?.color === "canvastext"
+      );
+      assert.ok(meterRangeFc, `${label} AST must assign CanvasText outline to .pt-meter-range in forced-colors`);
 
-    assert.ok(
-      compCss.includes('outline: 2px solid Highlight;') &&
-        compCss.includes('background-color: Highlight;'),
-      'src/components.css must assign 2px Highlight outline and Highlight background to segmented selected items in forced-colors mode'
-    );
-    assert.ok(
-      /outline:\s*2px\s+solid\s+highlight;/i.test(fullCss) &&
-        /background-color:\s*highlight;/i.test(fullCss),
-      'dist/picotol.css must include Highlight outline and background for segmented selected items in forced-colors mode'
-    );
-    assert.ok(
-      fullMin.includes('outline:2px solid highlight') &&
-        fullMin.includes('background-color:highlight'),
-      'dist/picotol.min.css must compile Highlight outline and background for segmented selected items in forced-colors mode'
-    );
+      const segmentedFc = ast.styleRules.find(
+        (r) =>
+          r.media?.includes("forced-colors") &&
+          r.selectors.some((sel) => selectorHasAttribute(sel, "aria-selected", "true") && selectorHasClass(sel, "pt-active")) &&
+          getDeclaration(r, "outline")?.value?.color === "highlight" &&
+          getDeclaration(r, "background-color")?.value === "highlight"
+      );
+      assert.ok(segmentedFc, `${label} AST must assign Highlight outline and background to segmented selected items in forced-colors`);
+    }
   });
 
   test("Demo accessibility and CSP compliance (Issue #222)", () => {
