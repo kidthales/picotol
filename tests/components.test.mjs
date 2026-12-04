@@ -4284,4 +4284,60 @@ describe("Negative Inputs and Boundary Edge Cases", () => {
       );
     }
   });
+
+  test("Zero-specificity :where(.pt-meter:has(...)) reserves block margins for protruding labels (#321 MVP 1)", () => {
+    const fullAst = parseLightningAst(getDistCss(), "dist/picotol.css");
+    const minAst = parseLightningAst(getDistMinCss(), "dist/picotol.min.css");
+
+    for (const [label, ast] of [["dist/picotol.css", fullAst], ["dist/picotol.min.css", minAst]]) {
+      const topRule = ast.styleRules.find((r) =>
+        r.selectors.some((sel) =>
+          selectorHasPseudoClass(sel, "where", (c) =>
+            c.selectors?.some(
+              (s) =>
+                selectorHasClass(s, "pt-meter") &&
+                selectorHasPseudoClass(s, "has", (h) =>
+                  h.selectors?.some(
+                    (hs) =>
+                      selectorHasPseudoClass(hs, "is", (isArg) =>
+                        isArg.selectors?.some((isSel) => selectorHasClass(isSel, "pt-meter-label")) &&
+                        isArg.selectors?.some((isSel) => selectorHasClass(isSel, "pt-gauge-label")) &&
+                        isArg.selectors?.some((isSel) => selectorHasAttribute(isSel, "data-label"))
+                      ) &&
+                      selectorHasPseudoClass(hs, "not")
+                  )
+                )
+            )
+          )
+        )
+      );
+      assert.ok(topRule, `${label} AST must define :where(.pt-meter:has(...)) top block-margin rule`);
+      const topMargin = getDeclaration(topRule, "margin-block-start");
+      assert.equal(topMargin?.value?.value?.value?.unit, "rem", `${label}: margin-block-start must use rem`);
+      assert.ok(topMargin?.value?.value?.value?.value >= 2, `${label}: margin-block-start must reserve >= 2rem`);
+
+      const bottomRule = ast.styleRules.find((r) =>
+        r.selectors.some((sel) =>
+          selectorHasPseudoClass(sel, "where", (c) =>
+            c.selectors?.some(
+              (s) =>
+                selectorHasClass(s, "pt-meter") &&
+                selectorHasPseudoClass(s, "has", (h) =>
+                  h.selectors?.some(
+                    (hs) =>
+                      !selectorHasPseudoClass(hs, "not") &&
+                      (selectorHasClass(hs, "pt-bottom") ||
+                        selectorHasAttribute(hs, "data-placement", "bottom"))
+                  )
+                )
+            )
+          )
+        )
+      );
+      assert.ok(bottomRule, `${label} AST must define :where(.pt-meter:has(.pt-bottom, [data-placement="bottom"])) bottom block-margin rule`);
+      const bottomMargin = getDeclaration(bottomRule, "margin-block-end");
+      assert.equal(bottomMargin?.value?.value?.value?.unit, "rem", `${label}: margin-block-end must use rem`);
+      assert.ok(bottomMargin?.value?.value?.value?.value >= 1.5, `${label}: margin-block-end must reserve >= 1.5rem`);
+    }
+  });
 });
