@@ -2935,6 +2935,14 @@ describe('Deterministic Version Sync CLI (Issue #290)', () => {
     assert.ok(cff.includes('version: 1.0.0-alpha.1'));
     assert.ok(cff.includes('date-released: 2026-11-15'));
     assert.throws(() => updateCitationCffContent('cff-version: 1.2.0\n', '1.0.0', '2026-11-15'), /missing top-level "version:"/);
+    assert.throws(
+      () => updateCitationCffContent('cff-version: 1.2.0\nversion:\ndate-released: 2026-11-06\n', '1.0.0', '2026-11-15'),
+      /missing top-level "version:"/
+    );
+    assert.throws(
+      () => updateCitationCffContent('cff-version: 1.2.0\nversion: 0.7.0\ndate-released:\nlicense: MIT\n', '1.0.0', '2026-11-15'),
+      /missing top-level "date-released:"/
+    );
 
     const sampleReadme = [
       'curl -fsSLO https://github.com/kidthales/picotol/releases/download/v0.7.0/picotol.layer.min.css',

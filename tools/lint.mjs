@@ -759,7 +759,7 @@ export function lintDemoHtml(demoHtml, fullDistCss, filename = 'dist/demo/index.
  * Verifies that `diskPath` stays inside `jailDir`, exists on disk, is not a
  * symbolic link, and is a regular file (without following symlinks).
  */
-function assertJailedRegularFile(diskPath, jailDir, category, subject, errors) {
+function assertJailedRegularFile(diskPath, jailDir, category, subject, errors, missingMessage = null) {
   if (!isSameOrSubpath(diskPath, jailDir)) {
     errors.push(`[${category}] ${subject} escapes allowed directory`);
     return false;
@@ -769,7 +769,7 @@ function assertJailedRegularFile(diskPath, jailDir, category, subject, errors) {
     st = fs.lstatSync(diskPath);
   } catch (err) {
     if (err.code === 'ENOENT') {
-      errors.push(`[${category}] ${subject} does not exist on disk`);
+      errors.push(missingMessage ?? `[${category}] ${subject} does not exist on disk`);
       return false;
     }
     throw err;
@@ -855,11 +855,9 @@ export function lintManifestVersions(rootDir = ROOT) {
   }
 
   const cffPath = path.join(rootDir, 'CITATION.cff');
-  if (!fs.existsSync(cffPath)) {
-    errors.push('[version] Required manifest missing: CITATION.cff');
-  } else if (assertJailedRegularFile(cffPath, rootDir, 'version', 'CITATION.cff', errors)) {
+  if (assertJailedRegularFile(cffPath, rootDir, 'version', 'CITATION.cff', errors, '[version] Required manifest missing: CITATION.cff')) {
     const cffRaw = fs.readFileSync(cffPath, 'utf8');
-    const cffMatch = cffRaw.match(/^version:\s*([^\r\n]+)$/m);
+    const cffMatch = cffRaw.match(/^version:[ \t]*([^\r\n]+)$/m);
     if (!cffMatch) {
       errors.push('[version] CITATION.cff is missing top-level "version:" field');
     } else {
@@ -867,6 +865,10 @@ export function lintManifestVersions(rootDir = ROOT) {
       if (cffVersion !== targetVersion) {
         errors.push(`[version] CITATION.cff version "${cffVersion}" does not match package.json "${targetVersion}"`);
       }
+    }
+    const cffDateMatch = cffRaw.match(/^date-released:[ \t]*(\d{4}-\d{2}-\d{2})$/m);
+    if (!cffDateMatch) {
+      errors.push('[version] CITATION.cff is missing or has invalid top-level "date-released:" field (expected YYYY-MM-DD)');
     }
   }
 
@@ -982,11 +984,7 @@ export function lintSha256SumsParity(rootDir = ROOT, expectedVersion) {
   const sumsPath = path.join(rootDir, 'dist', 'SHA256SUMS.txt');
   const expectedZipName = `picotol-v${expectedVersion}.zip`;
 
-  if (!fs.existsSync(sumsPath)) {
-    errors.push('[checksums] Missing dist/SHA256SUMS.txt');
-    return errors;
-  }
-  if (!assertJailedRegularFile(sumsPath, rootDir, 'checksums', 'dist/SHA256SUMS.txt', errors)) {
+  if (!assertJailedRegularFile(sumsPath, rootDir, 'checksums', 'dist/SHA256SUMS.txt', errors, '[checksums] Missing dist/SHA256SUMS.txt')) {
     return errors;
   }
 
@@ -1056,11 +1054,7 @@ export function lintSha256SumsParity(rootDir = ROOT, expectedVersion) {
 export function lintReadmeSriParity(rootDir = ROOT, expectedVersion, sriManifest) {
   const errors = [];
   const readmePath = path.join(rootDir, 'README.md');
-  if (!fs.existsSync(readmePath)) {
-    errors.push('[readme:sri] Missing README.md');
-    return errors;
-  }
-  if (!assertJailedRegularFile(readmePath, rootDir, 'readme:sri', 'README.md', errors)) {
+  if (!assertJailedRegularFile(readmePath, rootDir, 'readme:sri', 'README.md', errors, '[readme:sri] Missing README.md')) {
     return errors;
   }
 

@@ -971,6 +971,22 @@ describe("Bundle Size, Compression Budgets, and Layered Builds", () => {
     });
     assert.ok(cffDrift.some((e) => e.includes("CITATION.cff version")));
 
+    // 2b-ii. CITATION.cff empty/invalid top-level YAML scalar lines
+    const cffEmptyVersion = withParityFixture((dir) => {
+      fs.writeFileSync(path.join(dir, "CITATION.cff"), "cff-version: 1.2.0\nversion:\ndate-released: 2026-11-15\n");
+    });
+    assert.ok(cffEmptyVersion.some((e) => e.includes('CITATION.cff is missing top-level "version:"')));
+
+    const cffInvalidDate = withParityFixture((dir, { ver }) => {
+      fs.writeFileSync(path.join(dir, "CITATION.cff"), `cff-version: 1.2.0\nversion: ${ver}\ndate-released:\n2026-11-15\n`);
+    });
+    assert.ok(cffInvalidDate.some((e) => e.includes('CITATION.cff is missing or has invalid top-level "date-released:"')));
+
+    const cffBadDateFormat = withParityFixture((dir, { ver }) => {
+      fs.writeFileSync(path.join(dir, "CITATION.cff"), `cff-version: 1.2.0\nversion: ${ver}\ndate-released: 2026/11/15\n`);
+    });
+    assert.ok(cffBadDateFormat.some((e) => e.includes('CITATION.cff is missing or has invalid top-level "date-released:"')));
+
     // 2c. dist/sri.json version drift, disk integrity mismatch, and directory entry guard (no EISDIR)
     const sriDrift = withParityFixture((dir) => {
       const sriPath = path.join(dir, "dist", "sri.json");
@@ -1107,6 +1123,67 @@ describe("Bundle Size, Compression Budgets, and Layered Builds", () => {
     assert.ok(!sumsDrift.some((e) => e.includes(secretHash)), "Out-of-jail file digest must never be computed or leaked");
     if (sumsDrift.some((e) => e.includes("in-jail-link.css"))) {
       assert.ok(sumsDrift.some((e) => e.includes('Asset "in-jail-link.css" in dist/SHA256SUMS.txt must not be a symbolic link')));
+    }
+
+    // 2h. Missing-file diagnostic preservation and dangling out-of-jail symlink/junction check order
+    // for CITATION.cff, dist/SHA256SUMS.txt, and README.md
+    const missingManifests = withParityFixture((dir) => {
+      fs.unlinkSync(path.join(dir, "CITATION.cff"));
+      fs.unlinkSync(path.join(dir, "dist", "SHA256SUMS.txt"));
+      fs.unlinkSync(path.join(dir, "README.md"));
+    });
+    assert.ok(missingManifests.some((e) => e.includes("[version] Required manifest missing: CITATION.cff")));
+    assert.ok(missingManifests.some((e) => e.includes("[checksums] Missing dist/SHA256SUMS.txt")));
+    assert.ok(missingManifests.some((e) => e.includes("[readme:sri] Missing README.md")));
+
+    const danglingExternalDir = path.join(externalSecretDir, "nonexistent-out-of-jail");
+    const danglingJunctionErrors = withParityFixture((dir) => {
+      const distDir = path.join(dir, "dist");
+      fs.rmSync(distDir, { recursive: true, force: true });
+      fs.symlinkSync(danglingExternalDir, distDir, process.platform === "win32" ? "junction" : "dir");
+      t.after(() => {
+        try {
+          if (process.platform === "win32") fs.rmdirSync(distDir);
+          else fs.unlinkSync(distDir);
+        } catch {}
+      });
+    });
+    assert.ok(
+      danglingJunctionErrors.some((e) => e.includes("[checksums] dist/SHA256SUMS.txt escapes allowed directory")),
+      "Dangling out-of-jail directory junction for dist/ must report jail escape before ENOENT"
+    );
+    assert.ok(
+      !danglingJunctionErrors.some((e) => e.includes("[checksums] Missing dist/SHA256SUMS.txt")),
+      "Dangling out-of-jail directory junction for dist/ must not mask escape as missing file"
+    );
+
+    let createdDanglingFileLinks = false;
+    const danglingFileLinkErrors = withParityFixture((dir) => {
+      const targets = [
+        [path.join(dir, "CITATION.cff"), path.join(danglingExternalDir, "CITATION.cff")],
+        [path.join(dir, "dist", "SHA256SUMS.txt"), path.join(danglingExternalDir, "SHA256SUMS.txt")],
+        [path.join(dir, "README.md"), path.join(danglingExternalDir, "README.md")],
+      ];
+      for (const [linkPath, externalTarget] of targets) {
+        fs.unlinkSync(linkPath);
+        try {
+          fs.symlinkSync(externalTarget, linkPath, "file");
+          createdDanglingFileLinks = true;
+        } catch (err) {
+          if (err.code !== "EPERM" && err.code !== "ENOSYS") throw err;
+          t.diagnostic(`Skipped dangling file symlink sub-assertion (${err.code}); dangling directory junction test still ran.`);
+          createdDanglingFileLinks = false;
+          break;
+        }
+      }
+    });
+    if (createdDanglingFileLinks) {
+      assert.ok(danglingFileLinkErrors.some((e) => e.includes("[version] CITATION.cff escapes allowed directory")));
+      assert.ok(!danglingFileLinkErrors.some((e) => e.includes("[version] Required manifest missing: CITATION.cff")));
+      assert.ok(danglingFileLinkErrors.some((e) => e.includes("[checksums] dist/SHA256SUMS.txt escapes allowed directory")));
+      assert.ok(!danglingFileLinkErrors.some((e) => e.includes("[checksums] Missing dist/SHA256SUMS.txt")));
+      assert.ok(danglingFileLinkErrors.some((e) => e.includes("[readme:sri] README.md escapes allowed directory")));
+      assert.ok(!danglingFileLinkErrors.some((e) => e.includes("[readme:sri] Missing README.md")));
     }
   });
 });
