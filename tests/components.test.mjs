@@ -3763,7 +3763,18 @@ describe("Cards, Layout Grids, and Density Resets", () => {
         printRule.rules.some((r) => r.selector.includes(".pt-toast") && r.declarations.display === "none !important"),
         `${label} @media print must hide .pt-toast`
       );
+      assert.notEqual(
+        printThemeRule.declarations["color-scheme"],
+        "dark",
+        `${label} @media print must not retain dark color-scheme on [data-theme="dark"]`
+      );
     }
+
+    // 4. Negative & boundary assertions: no raw 3-digit #fff/#000 in @media print, and idle dot must not use Highlight/Mark
+    const printBlock = baseCss.match(/@media print\s*\{[\s\S]*?\n\s{2}\}/)?.[0] || "";
+    assert.doesNotMatch(printBlock, /#fff\b|#000\b/i, "src/base.css @media print must use 6-digit #FFFFFF/#000000 hex");
+    assert.notEqual(dotIdleRule?.declarations["--pt-dot-hc-bg"], "Highlight", "Idle .pt-dot must not use Highlight in forced-colors");
+    assert.notEqual(dotIdleRule?.declarations["--pt-dot-hc-bg"], "Mark", "Idle .pt-dot must not use Mark in forced-colors");
   });
 
 });
