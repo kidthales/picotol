@@ -191,7 +191,7 @@ function auditPublishNpmOidcContract(file, doc, pubNpm, errors) {
           `${stepLabel} must not reference _authToken in run script (CLI flags, npm config, or .npmrc writes forbidden).`
         );
       }
-      if (/\bnpm\s+(?:install|i|add)\b/.test(step.run)) {
+      if (/\bnpm(?:[ \t]+--?[A-Za-z0-9][^\s]*)*[ \t]+(?:install|i|add)\b/.test(step.run)) {
         errors.push(
           `${stepLabel} must not run ad-hoc 'npm install' (use 'npm ci --ignore-scripts' and Node >=24.5.0 bundled npm).`
         );

@@ -2783,6 +2783,30 @@ ${publishNpmBlock}  publish-gpr:
         expected: "must not run ad-hoc 'npm install'",
       },
       {
+        name: "inline run script flag-first npm -g install outside lockfile",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm -g install npm@11.21.2\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "inline run script flag-first npm --global i outside lockfile",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --global i npm@11.21.2\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
+        name: "inline run script multi-flag npm --location=global --silent add outside lockfile",
+        opts: {
+          publishRun:
+            'if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; else DIST_TAG="latest"; fi\n          npm --location=global --silent add some-pkg\n          npm publish --provenance --access public --tag "$DIST_TAG"',
+        },
+        expected: "must not run ad-hoc 'npm install'",
+      },
+      {
         name: "npm ci without --ignore-scripts in publish-npm (F-02)",
         opts: {
           npmCiRun: "npm ci",
