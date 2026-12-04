@@ -94,14 +94,14 @@ Downstream consumers vendor `@kidthales/picotol` stylesheets with cryptographic 
 
 ```bash
 # Bash: download bundle and verify with sha256sum
-curl -fsSLO https://github.com/kidthales/picotol/releases/download/v1.0.0-beta.1/picotol.layer.min.css
-curl -fsSLO https://github.com/kidthales/picotol/releases/download/v1.0.0-beta.1/SHA256SUMS.txt
+curl -fsSLO https://github.com/kidthales/picotol/releases/download/v1.0.0-rc.1/picotol.layer.min.css
+curl -fsSLO https://github.com/kidthales/picotol/releases/download/v1.0.0-rc.1/SHA256SUMS.txt
 sha256sum --check --ignore-missing SHA256SUMS.txt
 ```
 
 ```powershell
 # PowerShell (structured manifest): download and verify directly via dist/manifest.json
-$u = "https://github.com/kidthales/picotol/releases/download/v1.0.0-beta.1"
+$u = "https://github.com/kidthales/picotol/releases/download/v1.0.0-rc.1"
 $manifest = Invoke-RestMethod "$u/manifest.json"
 Invoke-WebRequest "$u/picotol.layer.min.css" -OutFile "./picotol.layer.min.css"
 $hash = (Get-FileHash ./picotol.layer.min.css -Algorithm SHA256).Hash.ToLower()
@@ -111,7 +111,7 @@ if ($hash -ne $exp) { throw "SHA256 mismatch: expected $exp, got $hash" }
 
 ```powershell
 # PowerShell (text checksums): download and assert Get-FileHash integrity against SHA256SUMS.txt
-$u = "https://github.com/kidthales/picotol/releases/download/v1.0.0-beta.1"
+$u = "https://github.com/kidthales/picotol/releases/download/v1.0.0-rc.1"
 $manifest = Invoke-RestMethod "$u/manifest.json"
 Invoke-WebRequest "$u/picotol.layer.min.css" -OutFile "./picotol.layer.min.css"
 $hash = (Get-FileHash ./picotol.layer.min.css -Algorithm SHA256).Hash.ToLower()
@@ -124,7 +124,7 @@ if ($hash -ne $exp) { throw "SHA256 mismatch" }
 When serving from CDNs, assert SRI digests from `dist/sri.json`:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-beta.1/dist/picotol.min.css" integrity="sha384-C5khvx95RxhVwjS7ujRmUDcqDgHbdqMJu9wp8iXZBV5hcUCBNx+QUjGWsIkzo5p3" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.min.css" integrity="sha384-/Qi/HHT/V0bQmmOFBkXOH3esGbFO+X9xUagURYqJXu4wh4+ih/BwywVXu1lnnNWU" crossorigin="anonymous" />
 ```
 
 ---
@@ -178,7 +178,7 @@ import artifactManifest from "@kidthales/picotol/manifest";
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="stylesheet" href="https://unpkg.com/@kidthales/picotol@1.0.0-beta.1/dist/picotol.min.css" integrity="sha384-C5khvx95RxhVwjS7ujRmUDcqDgHbdqMJu9wp8iXZBV5hcUCBNx+QUjGWsIkzo5p3" crossorigin="anonymous" />
+    <link rel="stylesheet" href="https://unpkg.com/@kidthales/picotol@1.0.0-rc.1/dist/picotol.min.css" integrity="sha384-/Qi/HHT/V0bQmmOFBkXOH3esGbFO+X9xUagURYqJXu4wh4+ih/BwywVXu1lnnNWU" crossorigin="anonymous" />
     <title>Semantic HTML with Accessible Design Tokens</title>
   </head>
   <body class="pt-app">
@@ -392,7 +392,7 @@ Downstream consumers can hook directly into specific sublayers without battling 
 <style>
   @layer picotol, app-theme, app-components, app-utilities;
 </style>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-beta.1/dist/picotol.layer.min.css" integrity="sha384-C5khvx95RxhVwjS7ujRmUDcqDgHbdqMJu9wp8iXZBV5hcUCBNx+QUjGWsIkzo5p3" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.layer.min.css" integrity="sha384-/Qi/HHT/V0bQmmOFBkXOH3esGbFO+X9xUagURYqJXu4wh4+ih/BwywVXu1lnnNWU" crossorigin="anonymous" />
 <link rel="stylesheet" href="/css/theme.css" layer="app-theme" />
 <link rel="stylesheet" href="/css/components.css" layer="app-components" />
 <link rel="stylesheet" href="/css/utilities.css" layer="app-utilities" />
@@ -1075,6 +1075,9 @@ npm run check:budgets
 
 # Run automated linter, Paul Tol hex-purity, WCAG contrast, accessibility, and byte-budget tests
 npm test
+
+# Run opt-in headless Chromium/Edge layout & target-size QA against dist/demo/index.html
+npm run verify:layout
 ```
 
 ---
@@ -1115,7 +1118,7 @@ Machine-readable metadata is provided in [`CITATION.cff`](CITATION.cff) (v1.2.0)
 ```
 
 ### APA
-- kidthales. (2026). *@kidthales/picotol: Pure-CSS Semantic HTML Framework Powered Strictly by Paul Tol Colour Schemes* (Version 1.0.0-beta.1) [Computer software]. https://github.com/kidthales/picotol
+- kidthales. (2026). *@kidthales/picotol: Pure-CSS Semantic HTML Framework Powered Strictly by Paul Tol Colour Schemes* (Version 1.0.0-rc.1) [Computer software]. https://github.com/kidthales/picotol
 - Tol, P. (2021). *Colour schemes and templates* (SRON Technical Report SRON/EPS/TN/09-002, Issue 3.2). SRON Netherlands Institute for Space Research.
 
 ---
