@@ -24,6 +24,11 @@ Third `v1.0.0` pre-release and feature-frozen release candidate of `@kidthales/p
 - **Opt-In Headless Layout QA (`npm run verify:layout`)**: Added zero-dependency `tools/verify-layout.mjs` (excluded from `npm test`, CI, and published package files) to verify `320px` LTR/RTL reflow, `>= 24x24px` target sizes, in-bounds RTL `.pt-meter-mark` labels, Shadow DOM `:host(...)` custom properties, and zero console/CSP errors in local headless Chromium/Edge.
 - **Bundle Budgets & Doc Freeze**: Enforced `dist/picotol.min.css <= 44 KB` (`<= 9 KB` gzip / `<= 8 KB` brotli), `dist/picotol.css <= 56 KB`, and `unpackedSize <= 380 KB`, froze `v1.0` documentation, and synchronized `1.0.0-rc.1` manifests and SRI hashes.
 
+### 4. Pre-RC1 Meter Layout, Pairwise Collision QA & Supply-Chain Hardening (`#319`, `#321`)
+- **`.pt-meter` Label Block-Margin Reservation & RTL Stagger**: Added zero-specificity `:where(.pt-meter):has(...)` top/bottom block-margin reservation in `src/components.css` for protruding `.pt-meter-label` / `.pt-gauge-label` / `[data-label]` pins, staggered `#rtl`'s `80% Center` `.pt-meter-mark` to `data-placement="bottom"`, and removed obsolete inline `style="margin-top: ..."` showcase workarounds (`#321`).
+- **Pairwise Collision Gate**: Extended `tools/verify-layout.mjs` (`npm run verify:layout`) with pairwise bounding-box intersection checks across `.pt-meter-label, .pt-gauge-label, [data-label]` and adjacent card siblings at `1280px` and `320px` (LTR & RTL) (`#321`).
+- **AST & Release-Gate Hardening**: Migrated remaining `parseCssBlock` call sites in `tests/components.test.mjs` and `tests/a11y.test.mjs` to `parseLightningAst` (`#320`) and hardened doc-lint, `CITATION.cff`, and release workflow supply-chain checks (`#301`, `#305`, `#307`, `#308`).
+
 ---
 
 ## Installation
@@ -55,10 +60,10 @@ npm install @kidthales/picotol@1.0.0-rc.1
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.core.min.css" integrity="sha384-0BKlutI+mVDWYnIAiGOtkzfmmD3obuPqlYr26qniTCv4bYPjRrzoGToPhSkXxSok" crossorigin="anonymous">
 
 <!-- Full bundle -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.min.css" integrity="sha384-jUoFxPy5QhbOCz7LcDTwopisV1QLDOXAxZUbvmPGXHeV9ai+0egP6ZzJeDt16UNY" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.min.css" integrity="sha384-xLUw9J/6+aYK418jRMLDZWaCfI9yiCTxzvAya8JTffznCgYufs4/aedsSmTGwdeF" crossorigin="anonymous">
 
 <!-- Layered bundle -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.layer.min.css" integrity="sha384-jUoFxPy5QhbOCz7LcDTwopisV1QLDOXAxZUbvmPGXHeV9ai+0egP6ZzJeDt16UNY" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/picotol@1.0.0-rc.1/dist/picotol.layer.min.css" integrity="sha384-xLUw9J/6+aYK418jRMLDZWaCfI9yiCTxzvAya8JTffznCgYufs4/aedsSmTGwdeF" crossorigin="anonymous">
 ```
 
 ### Standalone Offline Bundle & Checksums

@@ -3335,16 +3335,14 @@ describe("Cards, Layout Grids, and Density Resets", () => {
     );
   }
 
-  // 3. Demo Meter clearance: vertical spacing between bottom-placed pins and top-placed pins (parser-based)
-  const meterElements = [
-    ...demoHtml.matchAll(/<([a-zA-Z0-9]+)\b(?=[^>]*\bclass=["'][^"']*\bpt-meter\b[^"']*["'])(?=[^>]*\bstyle=["']([^"']*)["'])[^>]*>/gi)
+  // 3. Demo Meter clearance: CSS :has() reserves block margins without inline margin-top workarounds (parser-based)
+  const meterWithInlineMarginTop = [
+    ...demoHtml.matchAll(/<([a-zA-Z0-9]+)\b(?=[^>]*\bclass=["'][^"']*\bpt-meter\b[^"']*["'])(?=[^>]*\bstyle=["'][^"']*\bmargin-top\s*:[^"']*["'])[^>]*>/gi)
   ];
-  const hasClearedMeter = meterElements.some(([, , style]) =>
-    /(?:^|;)\s*margin-top\s*:\s*2\.75rem\b/i.test(style)
-  );
-  assert.ok(
-    hasClearedMeter,
-    "dist/demo/index.html must allocate 2.75rem vertical margin for Section 7 gauge threshold clearance on .pt-meter"
+  assert.equal(
+    meterWithInlineMarginTop.length,
+    0,
+    "dist/demo/index.html .pt-meter elements must not use inline style=\"margin-top: ...\" workarounds"
   );
 
   // 4. README documentation parity (parser-based section matching)
@@ -4250,6 +4248,10 @@ describe("Negative Inputs and Boundary Edge Cases", () => {
       "RTL .pt-meter showcase must include 80% center mark"
     );
     assert.ok(
+      /<div\b[^>]*\bdata-placement="bottom"[^>]*\bdata-align="center"[^>]*--pt-marker-pos:\s*80%/.test(rtlSection),
+      "RTL .pt-meter showcase must stagger 80% center mark with data-placement=\"bottom\""
+    );
+    assert.ok(
       rtlSection.includes('class="pt-meter-mark pt-meter-mark--end"') && rtlSection.includes('--pt-marker-pos: 100%'),
       "RTL .pt-meter showcase must include 100% end mark"
     );
@@ -4283,5 +4285,93 @@ describe("Negative Inputs and Boundary Edge Cases", () => {
         `Palette Explorer must include searchable ${scheme} swatch group`
       );
     }
+  });
+
+  test("Zero-specificity :where(.pt-meter:has(...)) reserves block margins for protruding labels (#321 MVP 1)", () => {
+    const fullAst = parseLightningAst(getDistCss(), "dist/picotol.css");
+    const minAst = parseLightningAst(getDistMinCss(), "dist/picotol.min.css");
+
+    for (const [label, ast] of [["dist/picotol.css", fullAst], ["dist/picotol.min.css", minAst]]) {
+      const topRule = ast.styleRules.find((r) =>
+        r.selectors.some((sel) =>
+          selectorHasPseudoClass(sel, "where", (c) =>
+            c.selectors?.some(
+              (s) =>
+                selectorHasClass(s, "pt-meter") &&
+                selectorHasPseudoClass(s, "has", (h) =>
+                  h.selectors?.some(
+                    (hs) =>
+                      selectorHasPseudoClass(hs, "is", (isArg) =>
+                        isArg.selectors?.some((isSel) => selectorHasClass(isSel, "pt-meter-label")) &&
+                        isArg.selectors?.some((isSel) => selectorHasClass(isSel, "pt-gauge-label")) &&
+                        isArg.selectors?.some((isSel) => selectorHasAttribute(isSel, "data-label"))
+                      ) &&
+                      selectorHasPseudoClass(hs, "not")
+                  )
+                )
+            )
+          )
+        )
+      );
+      assert.ok(topRule, `${label} AST must define :where(.pt-meter:has(...)) top block-margin rule`);
+      const topMargin = getDeclaration(topRule, "margin-block-start");
+      assert.equal(topMargin?.value?.value?.value?.unit, "rem", `${label}: margin-block-start must use rem`);
+      assert.ok(topMargin?.value?.value?.value?.value >= 2, `${label}: margin-block-start must reserve >= 2rem`);
+
+      const bottomRule = ast.styleRules.find((r) =>
+        r.selectors.some((sel) =>
+          selectorHasPseudoClass(sel, "where", (c) =>
+            c.selectors?.some(
+              (s) =>
+                selectorHasClass(s, "pt-meter") &&
+                selectorHasPseudoClass(s, "has", (h) =>
+                  h.selectors?.some(
+                    (hs) =>
+                      !selectorHasPseudoClass(hs, "not") &&
+                      (selectorHasClass(hs, "pt-bottom") ||
+                        selectorHasAttribute(hs, "data-placement", "bottom"))
+                  )
+                )
+            )
+          )
+        )
+      );
+      assert.ok(bottomRule, `${label} AST must define :where(.pt-meter:has(.pt-bottom, [data-placement="bottom"])) bottom block-margin rule`);
+      const bottomMargin = getDeclaration(bottomRule, "margin-block-end");
+      assert.equal(bottomMargin?.value?.value?.value?.unit, "rem", `${label}: margin-block-end must use rem`);
+      assert.ok(bottomMargin?.value?.value?.value?.value >= 1.5, `${label}: margin-block-end must reserve >= 1.5rem`);
+
+      // Negative & boundary assertions: top-only and bottom-only reservations must remain decoupled
+      assert.equal(
+        getDeclaration(topRule, "margin-block-end"),
+        null,
+        `${label}: top label rule must not reserve margin-block-end`
+      );
+      assert.equal(
+        getDeclaration(bottomRule, "margin-block-start"),
+        null,
+        `${label}: bottom label rule must not reserve margin-block-start`
+      );
+    }
+
+    // Two-tier isolation & demo workaround removal negative assertions
+    const coreAst = parseLightningAst(getCoreCss(), "dist/picotol.core.css");
+    assert.equal(
+      coreAst.styleRules.some((r) =>
+        r.selectors.some((sel) =>
+          selectorHasPseudoClass(sel, "where", (c) =>
+            c.selectors?.some((s) => selectorHasClass(s, "pt-meter") && selectorHasPseudoClass(s, "has"))
+          )
+        )
+      ),
+      false,
+      "dist/picotol.core.css must not include :where(.pt-meter:has(...)) extended component rules"
+    );
+    const demoHtml = getDemoHtml();
+    assert.equal(
+      /class="pt-meter[^"]*"[^>]*style="margin-top:/.test(demoHtml),
+      false,
+      "dist/demo/index.html must not retain obsolete inline style=\"margin-top:...\" workarounds on .pt-meter"
+    );
   });
 });
