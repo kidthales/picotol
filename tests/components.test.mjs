@@ -3806,4 +3806,55 @@ describe("Negative Inputs and Boundary Edge Cases", () => {
     assert.equal(clampPercent("125%"), 100);
     assert.equal(clampPercent("50%"), 50);
   });
+
+  test("Demo showcase RTL .pt-meter and full Palette Explorer swatch groups (Issue #297)", () => {
+    const demoHtml = getDemoHtml();
+
+    const rtlMatch = demoHtml.match(/<section id="rtl" dir="rtl">[\s\S]*?<\/section>/);
+    assert.ok(rtlMatch, "dist/demo/index.html must include <section id=\"rtl\" dir=\"rtl\">");
+    const rtlSection = rtlMatch[0];
+    assert.ok(rtlSection.includes('class="pt-meter"'), "RTL section must include a .pt-meter showcase");
+    assert.ok(
+      rtlSection.includes('class="pt-meter-mark pt-meter-mark--start"') && rtlSection.includes('--pt-marker-pos: 0%'),
+      "RTL .pt-meter showcase must include 0% start mark"
+    );
+    assert.ok(
+      rtlSection.includes('data-align="center"') && rtlSection.includes('--pt-marker-pos: 80%'),
+      "RTL .pt-meter showcase must include 80% center mark"
+    );
+    assert.ok(
+      rtlSection.includes('class="pt-meter-mark pt-meter-mark--end"') && rtlSection.includes('--pt-marker-pos: 100%'),
+      "RTL .pt-meter showcase must include 100% end mark"
+    );
+
+    const expectedTokens = [
+      "--tol-prgn-0",
+      "--tol-prgn-1",
+      "--tol-prgn-2",
+      "--tol-prgn-3",
+      "--tol-ylorbr-0",
+      "--tol-ylorbr-1",
+      "--tol-white",
+      "--tol-grey-200",
+      "--tol-grey-300",
+      "--tol-grey-400",
+      "--tol-grey-500",
+      "--tol-grey-600",
+      "--tol-grey-700",
+      "--tol-grey-800",
+      "--tol-black",
+    ];
+    for (const token of expectedTokens) {
+      assert.ok(
+        demoHtml.includes(`<code>${token}</code>`),
+        `Palette Explorer must render swatch card for ${token}`
+      );
+    }
+    for (const scheme of ["prgn", "ylorbr", "achromatic"]) {
+      assert.ok(
+        demoHtml.includes(`data-search="${scheme} `),
+        `Palette Explorer must include searchable ${scheme} swatch group`
+      );
+    }
+  });
 });

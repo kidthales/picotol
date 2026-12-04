@@ -187,7 +187,7 @@
 
     <section id="typography">
       <h2>3. Typography &amp; Inline Semantics</h2>
-      <p class="pt-measure">Body copy uses the system font stack with fluid root sizing via <code>clamp(100%, 95% + 0.4vw, 125%)</code> and an opt-in <code>75ch</code> reading measure via <code>:where(.pt-measure, .pt-prose)</code>. Links like <a href="#typography">primary link</a>, <a href="#typography" class="pt-secondary">secondary link</a>, <a href="#typography" class="pt-contrast">contrast link</a>, and <a href="https://github.com/kidthales/tol-palettes" target="_blank" rel="noopener noreferrer">external link<span class="pt-sr-only"> (opens in a new tab)</span></a> step along Paul Tol's qualitative lightness ladder on hover.</p>
+      <p class="pt-measure">Body copy uses the system font stack with <code>font-size: 100%</code> root sizing and an opt-in <code>75ch</code> reading measure via <code>:where(.pt-measure, .pt-prose)</code>. Links like <a href="#typography">primary link</a>, <a href="#typography" class="pt-secondary">secondary link</a>, <a href="#typography" class="pt-contrast">contrast link</a>, and <a href="https://github.com/kidthales/tol-palettes" target="_blank" rel="noopener noreferrer">external link<span class="pt-sr-only"> (opens in a new tab)</span></a> step along Paul Tol's qualitative lightness ladder on hover.</p>
       <p>Inline elements include <strong>strong</strong>, <em>emphasis</em>, <mark>highlighted mark</mark>, <ins>inserted text</ins>, <del>deleted text</del>, <code>inline code</code>, <kbd>Ctrl + K</kbd>, and <abbr title="Paul Tol Colour Schemes">PTCS</abbr> (<span data-tooltip="Pure CSS tooltip via [data-tooltip]" aria-label="hover or focus for tooltip: Pure CSS tooltip via [data-tooltip]" tabindex="0">hover or focus for tooltip</span>).</p>
       <blockquote>
         "The contrast ratio between each colour in the dark scheme and white is at least 4.5 for people with moderately low vision."
@@ -1036,6 +1036,18 @@
             <span class="pt-tabular pt-tabular--align-end">1,234.50</span>
           </div>
         </article>
+        <article class="pt-card">
+          <header><strong>RTL Meter &amp; Threshold Pins (<code>.pt-meter</code>)</strong></header>
+          <div class="pt-meter" style="margin-top: 2rem;">
+            <div class="pt-progress" role="progressbar" aria-valuenow="75" aria-valuemin="0" aria-valuemax="100" aria-label="RTL threshold meter" style="--pt-progress-value: 75%;">
+              <div class="pt-progress-fill pt-meter-fill"></div>
+              <div class="pt-meter-mark pt-meter-mark--start" data-placement="top" data-align="start" style="--pt-marker-pos: 0%;"><span class="pt-meter-label">0% Start</span></div>
+              <div class="pt-meter-mark" data-placement="top" data-align="center" style="--pt-marker-pos: 80%;"><span class="pt-meter-label">80% Center</span></div>
+              <div class="pt-meter-mark pt-meter-mark--end" data-placement="top" data-align="end" style="--pt-marker-pos: 100%;"><span class="pt-meter-label">100% End</span></div>
+            </div>
+          </div>
+          <footer><small>Logical <code>inset-inline-start</code> pins with RTL <code>translateX</code> centering.</small></footer>
+        </article>
       </div>
     </section>
 
@@ -1043,7 +1055,7 @@
 
     <section id="palettes">
       <h2>10. Colorblind-Safe Palette Explorer</h2>
-      <p>Explore scientific, colorblind-safe qualitative and diverging palettes (SRON). Click any swatch or token to copy its CSS custom property to the clipboard.</p>
+      <p>Explore scientific, colorblind-safe qualitative, diverging, sequential, and achromatic palettes (SRON). Click any swatch or token to copy its CSS custom property to the clipboard.</p>
       <div role="search">
         <input type="search" id="palette-search" placeholder="Search by scheme (e.g. vibrant), name (e.g. cyan), token, or hex..." aria-label="Search colorblind-safe palettes">
       </div>
@@ -1568,6 +1580,46 @@
             </div>
           </div>
         </article>
+        <article data-swatch="true" data-search="prgn 0 --tol-prgn-0 #762a83" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-prgn-0 (#762A83) to clipboard">
+          <div style="height:3.5rem;background:#762A83;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-prgn-0</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#762A83</code>
+              <span class="pt-badge" style="font-size:0.75rem;">prgn</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="prgn 1 --tol-prgn-1 #9970ab" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-prgn-1 (#9970AB) to clipboard">
+          <div style="height:3.5rem;background:#9970AB;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-prgn-1</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#9970AB</code>
+              <span class="pt-badge" style="font-size:0.75rem;">prgn</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="prgn 2 --tol-prgn-2 #c2a5cf" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-prgn-2 (#C2A5CF) to clipboard">
+          <div style="height:3.5rem;background:#C2A5CF;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-prgn-2</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#C2A5CF</code>
+              <span class="pt-badge" style="font-size:0.75rem;">prgn</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="prgn 3 --tol-prgn-3 #e7d4e8" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-prgn-3 (#E7D4E8) to clipboard">
+          <div style="height:3.5rem;background:#E7D4E8;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-prgn-3</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#E7D4E8</code>
+              <span class="pt-badge" style="font-size:0.75rem;">prgn</span>
+            </div>
+          </div>
+        </article>
         <article data-swatch="true" data-search="vibrant orange --tol-vibrant-orange #ee7733" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-vibrant-orange (#EE7733) to clipboard">
           <div style="height:3.5rem;background:#EE7733;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
           <div style="display:flex;flex-direction:column;gap:0.35rem;">
@@ -1635,6 +1687,116 @@
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <code style="font-size:0.85rem;">#BBBBBB</code>
               <span class="pt-badge" style="font-size:0.75rem;">vibrant</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="ylorbr 0 --tol-ylorbr-0 #993404" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-ylorbr-0 (#993404) to clipboard">
+          <div style="height:3.5rem;background:#993404;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-ylorbr-0</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#993404</code>
+              <span class="pt-badge" style="font-size:0.75rem;">ylorbr</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="ylorbr 1 --tol-ylorbr-1 #662506" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-ylorbr-1 (#662506) to clipboard">
+          <div style="height:3.5rem;background:#662506;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-ylorbr-1</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#662506</code>
+              <span class="pt-badge" style="font-size:0.75rem;">ylorbr</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="achromatic white --tol-white #ffffff" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-white (#FFFFFF) to clipboard">
+          <div style="height:3.5rem;background:#FFFFFF;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-white</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#FFFFFF</code>
+              <span class="pt-badge" style="font-size:0.75rem;">achromatic</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="achromatic grey-200 --tol-grey-200 #dddddd" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-grey-200 (#DDDDDD) to clipboard">
+          <div style="height:3.5rem;background:#DDDDDD;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-grey-200</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#DDDDDD</code>
+              <span class="pt-badge" style="font-size:0.75rem;">achromatic</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="achromatic grey-300 --tol-grey-300 #bbbbbb" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-grey-300 (#BBBBBB) to clipboard">
+          <div style="height:3.5rem;background:#BBBBBB;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-grey-300</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#BBBBBB</code>
+              <span class="pt-badge" style="font-size:0.75rem;">achromatic</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="achromatic grey-400 --tol-grey-400 #999999" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-grey-400 (#999999) to clipboard">
+          <div style="height:3.5rem;background:#999999;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-grey-400</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#999999</code>
+              <span class="pt-badge" style="font-size:0.75rem;">achromatic</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="achromatic grey-500 --tol-grey-500 #888888" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-grey-500 (#888888) to clipboard">
+          <div style="height:3.5rem;background:#888888;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-grey-500</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#888888</code>
+              <span class="pt-badge" style="font-size:0.75rem;">achromatic</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="achromatic grey-600 --tol-grey-600 #777777" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-grey-600 (#777777) to clipboard">
+          <div style="height:3.5rem;background:#777777;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-grey-600</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#777777</code>
+              <span class="pt-badge" style="font-size:0.75rem;">achromatic</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="achromatic grey-700 --tol-grey-700 #666666" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-grey-700 (#666666) to clipboard">
+          <div style="height:3.5rem;background:#666666;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-grey-700</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#666666</code>
+              <span class="pt-badge" style="font-size:0.75rem;">achromatic</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="achromatic grey-800 --tol-grey-800 #444444" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-grey-800 (#444444) to clipboard">
+          <div style="height:3.5rem;background:#444444;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-grey-800</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#444444</code>
+              <span class="pt-badge" style="font-size:0.75rem;">achromatic</span>
+            </div>
+          </div>
+        </article>
+        <article data-swatch="true" data-search="achromatic black --tol-black #000000" class="pt-mb-0" style="cursor:pointer;" tabindex="0" role="button" aria-label="Copy --tol-black (#000000) to clipboard">
+          <div style="height:3.5rem;background:#000000;border-radius:var(--pt-border-radius);border:1px solid var(--pt-muted-border);margin-bottom:0.75rem;" aria-hidden="true"></div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            <p style="margin:0;font-size:0.95rem;"><strong><code>--tol-black</code></strong></p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <code style="font-size:0.85rem;">#000000</code>
+              <span class="pt-badge" style="font-size:0.75rem;">achromatic</span>
             </div>
           </div>
         </article>
