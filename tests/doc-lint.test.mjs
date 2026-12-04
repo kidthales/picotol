@@ -701,14 +701,21 @@ test('doc-lint: guard against stale SRON URLs and broken README badge targets (I
     'All local README.md badge targets must resolve to existing files'
   );
 
-  // 5. Negative tests: broken or escaping badge targets fail closed
+  // 5. Negative tests: broken, escaping, or bare query-only badge targets fail closed
   const brokenBadgeMd = [
     '[![WCAG 2.2 AA / AAA](https://img.shields.io/badge/WCAG%202.2-AA%20%2F%20AAA-88CCEE.svg)](tests/picotol.test.mjs)',
     '[![Escape](https://img.shields.io/badge/escape-test-4477AA.svg)](../outside.txt)',
+    '[![QueryOnly](https://img.shields.io/badge/query-test-4477AA.svg)](?foo=1)',
   ].join('\n');
   const brokenBadgeErrors = validateDocBadgeTargets(brokenBadgeMd, ROOT, 'README.md');
-  assert.equal(brokenBadgeErrors.length, 2, 'Broken and escaping badge targets must both be flagged');
+  assert.equal(brokenBadgeErrors.length, 3, 'Broken, escaping, and bare query-only badge targets must all be flagged');
   assert.ok(brokenBadgeErrors[0].includes('tests/picotol.test.mjs'));
   assert.ok(brokenBadgeErrors[1].includes('escapes repository root'));
+  assert.ok(brokenBadgeErrors[2].includes('?foo=1'));
+  assert.deepEqual(
+    validateDocBadgeTargets('[![Anchor](https://img.shields.io/badge/anchor-ok-4477AA.svg)](#section)', ROOT, 'README.md'),
+    [],
+    'Same-document #anchor badge targets must remain allowed'
+  );
 });
 

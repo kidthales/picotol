@@ -432,7 +432,10 @@ export function validateDocBadgeTargets(content, rootDir, file = 'README.md') {
       continue;
     }
     const relPath = target.split(/[?#]/)[0];
-    if (!relPath) continue;
+    if (!relPath) {
+      errors.push(`[${file}] Badge "${badge.alt}" has bare query-only local target "${target}"`);
+      continue;
+    }
     const absPath = path.resolve(rootDir, relPath);
     if (!isSameOrSubpath(absPath, rootDir)) {
       errors.push(`[${file}] Badge "${badge.alt}" target "${target}" escapes repository root`);
